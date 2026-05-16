@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "book2speech"
+version = "0.1.0"
+description = "Convert books into chapter-wise emotional speech audio"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.2.0",
+  "transformers==4.46.1",
+  "parler-tts>=0.2.0",
+  "kokoro>=0.9.2",
+  "numpy>=1.26.0",
+  "soundfile>=0.12.1",
+  "tqdm>=4.66.0",
+  "pypdf>=5.0.0",
+  "python-docx>=1.1.2",
+  "ebooklib>=0.18",
+  "beautifulsoup4>=4.12.3",
+  "gradio>=5.31.0",
+  "pydub>=0.25.1",
+]
+
+[project.scripts]
+book2speech = "book2speech.cli:main"
+book2speech-web = "book2speech.web:main"
+
+[tool.setuptools.packages.find]
+include = ["book2speech*"]

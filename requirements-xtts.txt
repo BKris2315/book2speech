@@ -1,0 +1,5 @@
+# Optional XTTS support
+# Install after the base dependencies:
+#   python -m pip install --no-deps -r requirements-xtts.txt
+TTS==0.22.0
+transformers==4.46.1
