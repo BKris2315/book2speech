@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import ast
 from contextlib import contextmanager
 import logging
+import re
 from typing import Any
 
 import numpy as np
@@ -35,6 +37,40 @@ XTTS_LANGUAGE_MAP = {
     "hu": "hu",
     "hungarian": "hu",
 }
+
+
+def _normalize_text_for_supertonic(text: str, drop_chars: set[str] | None = None) -> str:
+    """Normalize punctuation so Supertonic won't reject otherwise valid input."""
+    replacements = {
+        "\u201e": '"',  # low double quote: „
+        "\u201c": '"',  # left double quote: “
+        "\u201d": '"',  # right double quote: ”
+        "\u00ab": '"',  # «
+        "\u00bb": '"',  # »
+        "\u2018": "'",  # left single quote: ‘
+        "\u2019": "'",  # right single quote: ’
+        "\u2013": "-",  # en dash: –
+        "\u2014": "-",  # em dash: —
+        "\u2026": "...",  # ellipsis: …
+    }
+    normalized = "".join(replacements.get(ch, ch) for ch in text)
+    if drop_chars:
+        normalized = "".join(ch for ch in normalized if ch not in drop_chars)
+    return normalized
+
+
+def _extract_unsupported_chars(error_message: str) -> set[str]:
+    """Parse Supertonic error like: Found 1 unsupported character(s): ['„']"""
+    match = re.search(r"unsupported character\(s\):\s*(\[[^\]]*\])", error_message, flags=re.IGNORECASE)
+    if not match:
+        return set()
+    try:
+        parsed = ast.literal_eval(match.group(1))
+    except Exception:
+        return set()
+    if not isinstance(parsed, list):
+        return set()
+    return {ch for ch in parsed if isinstance(ch, str) and ch}
 
 
 class BaseTTSEngine(ABC):
@@ -85,6 +121,12 @@ class KokoroEngine(BaseTTSEngine):
             raise RuntimeError(
                 "Kokoro engine selected, but `kokoro` is not installed. Install it first."
             ) from exc
+        {
+            "engine": "supertonic",
+            "default_model": "Supertone/supertonic-3",
+            "languages": ["hu", "en", "de", "es", "etc."],
+            "voice_type": "built-in voice styles (M1..M5, F1..F5); requires supertonic Python package",
+        },
 
         # If a GPU device is requested, prefer it when KPipeline supports a device arg.
         self.voice = voice
@@ -203,82 +245,148 @@ class TransformersHFEngine(BaseTTSEngine):
 
 
 class SupertronicEngine(BaseTTSEngine):
-    """Wrapper for local `supertronic` Python package if installed.
+    """Wrapper for the official `supertonic` Python package.
 
-    If the package is not present, callers can fall back to providing a
-    Hugging Face model id and using `TransformersHFEngine` instead.
+    This wrapper follows the public `supertonic.TTS` API documented in
+    https://supertone-inc.github.io/supertonic-py/. It initializes the
+    `TTS` class (auto-downloading assets on first use) and exposes a
+    `synthesize(text)` method returning `(wav_array, sample_rate)`.
     """
 
-    def __init__(self, model_name: str | None = None, device: str | None = None):
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    def __init__(
+        self,
+        model_name: str | None = None,
+        device: str | None = None,
+        voice: str = "M1",
+        speed: float = 1.0,
+        language: str = "en",
+    ):
+        self.device = device or ("cpu" if not torch.cuda.is_available() else "cuda")
+        self.voice_name = voice
+        self.speed = speed
+        self.language = language
         self._impl = None
-        # Try to import the supertronic package (different distributions use
-        # slightly different names). Accept either `supertronic` or
-        # `supertonic` so the engine works regardless of pip package name.
-        _supertronic = None
+
+        # Try to import official package (preferred name: 'supertonic')
+        _mod = None
         import_errs = []
-        for pkg in ("supertronic", "supertonic"):
+        for pkg in ("supertonic", "supertronic"):
             try:
-                _supertronic = __import__(pkg)
+                _mod = __import__(pkg)
                 break
             except Exception as exc:  # pragma: no cover - environment dependent
                 import_errs.append((pkg, exc))
 
-        if _supertronic is None:
+        if _mod is None:
             raise RuntimeError(
-                "Supertronic engine selected but no supported package found (tried 'supertronic' and 'supertonic'). "
-                "Install one (pip install supertronic) or pass a Hugging Face model id via --model."
+                "Supertonic engine selected but `supertonic` package not found. "
+                "Install it with `pip install supertonic` or provide a different engine."
             )
 
-        # Attempt to initialize common entrypoints in the supertronic package
-        # These are best-effort; provide clear errors if none are available.
+        # Prefer the documented `TTS` entrypoint.
         try:
-            if hasattr(_supertronic, "load_model"):
-                # common API: load_model(model_name=None, device=...)
-                self._impl = _supertronic.load_model(model_name or None, device=self.device)
-            elif hasattr(_supertronic, "SuperTronic"):
-                self._impl = _supertronic.SuperTronic(model_name or None, device=self.device)
-            elif hasattr(_supertronic, "SuperTTS"):
-                self._impl = _supertronic.SuperTTS(model_name or None, device=self.device)
+            if hasattr(_mod, "TTS"):
+                TTS_cls = getattr(_mod, "TTS")
+                # Try flexible constructor patterns: accept model_name, auto_download, device.
+                try:
+                    if model_name:
+                        self._impl = TTS_cls(model_name=model_name, auto_download=True)
+                    else:
+                        self._impl = TTS_cls(auto_download=True)
+                except TypeError:
+                    # Fallback: try without kwargs
+                    try:
+                        self._impl = TTS_cls()
+                    except Exception as exc:
+                        raise
             else:
-                # fallback: try package-level callable
-                if callable(_supertronic):
-                    self._impl = _supertronic
+                # As a last resort, look for other common constructors.
+                if hasattr(_mod, "load_model"):
+                    self._impl = _mod.load_model(model_name or None)
+                elif hasattr(_mod, "SuperTronic"):
+                    self._impl = _mod.SuperTronic(model_name or None)
+                elif hasattr(_mod, "SuperTTS"):
+                    self._impl = _mod.SuperTTS(model_name or None)
                 else:
-                    raise RuntimeError("Cannot find a usable constructor in the supertronic package.")
+                    raise RuntimeError("Cannot find a usable TTS constructor in the supertonic package.")
         except Exception as exc:  # pragma: no cover
-            raise RuntimeError(f"Failed to initialize supertronic package: {exc}") from exc
+            raise RuntimeError(f"Failed to initialize supertonic package: {exc}") from exc
+        # Pre-resolve a voice style object if available and store it for reuse.
+        self._voice_style = None
+        try:
+            if self._impl is not None and hasattr(self._impl, "get_voice_style"):
+                try:
+                    self._voice_style = self._impl.get_voice_style(voice_name=self.voice_name)
+                except Exception:
+                    # keep None and resolve lazily in synthesize
+                    self._voice_style = None
+        except Exception:
+            self._voice_style = None
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         if self._impl is None:
-            return np.array([], dtype=np.float32), 24000
+            return np.array([], dtype=np.float32), 44100
 
-        # Try common synthesize/generate interfaces
+        prepared_text = _normalize_text_for_supertonic(text)
+
         try:
-            if hasattr(self._impl, "synthesize"):
-                out = self._impl.synthesize(text)
-            elif hasattr(self._impl, "generate"):
-                out = self._impl.generate(text)
-            elif callable(self._impl):
-                out = self._impl(text)
-            else:
-                raise RuntimeError("Supertronic implementation has no callable synthesize method.")
+            # Ensure we have a valid `voice_style` object required by Supertonic.
+            if self._voice_style is None:
+                if hasattr(self._impl, "get_voice_style"):
+                    try:
+                        self._voice_style = self._impl.get_voice_style(voice_name=self.voice_name)
+                    except Exception as exc:
+                        raise RuntimeError(
+                            "Failed to obtain voice_style from supertonic.TTS; ensure the requested voice exists"
+                        ) from exc
+                else:
+                    raise RuntimeError(
+                        "The installed supertonic package does not expose `get_voice_style()`; please install the official `supertonic` package."
+                    )
 
-            # Normalize output to (array, sr)
-            if isinstance(out, tuple) and len(out) >= 2:
-                audio, sr = out[0], int(out[1])
+            # Call the documented synthesize signature. Pass required voice_style.
+            out = self._impl.synthesize(text=prepared_text, voice_style=self._voice_style, speed=float(self.speed), lang=self.language)
+
+            # Expected: (wav ndarray, duration)
+            if isinstance(out, tuple) and len(out) >= 1:
+                audio = out[0]
+                sr = 44100
             elif isinstance(out, dict) and "audio" in out:
                 audio = out["audio"]
-                sr = int(out.get("sampling_rate", 24000))
+                sr = int(out.get("sampling_rate", 44100))
             else:
-                # If returned raw bytes or array-like, coerce and assume default sr
                 audio = out
-                sr = 24000
+                sr = 44100
 
             arr = np.asarray(audio, dtype=np.float32).squeeze()
             return arr, sr
         except Exception as exc:
-            raise RuntimeError(f"Supertronic synthesis failed: {exc}") from exc
+            # Retry once by removing exactly the unsupported characters reported by Supertonic.
+            unsupported = _extract_unsupported_chars(str(exc))
+            if unsupported:
+                retry_text = _normalize_text_for_supertonic(prepared_text, drop_chars=unsupported)
+                if retry_text and retry_text != prepared_text:
+                    try:
+                        out = self._impl.synthesize(
+                            text=retry_text,
+                            voice_style=self._voice_style,
+                            speed=float(self.speed),
+                            lang=self.language,
+                        )
+                        if isinstance(out, tuple) and len(out) >= 1:
+                            audio = out[0]
+                            sr = 44100
+                        elif isinstance(out, dict) and "audio" in out:
+                            audio = out["audio"]
+                            sr = int(out.get("sampling_rate", 44100))
+                        else:
+                            audio = out
+                            sr = 44100
+                        arr = np.asarray(audio, dtype=np.float32).squeeze()
+                        return arr, sr
+                    except Exception:
+                        pass
+            raise RuntimeError(f"Supertonic synthesis failed: {exc}") from exc
 
 
 @contextmanager
@@ -363,6 +471,12 @@ def list_engine_models() -> list[dict[str, Any]]:
             "languages": ["hu", "en", "other depending on model"],
             "voice_type": "model-specific speakers",
         },
+        {
+            "engine": "f5",
+            "default_model": "sarpba/F5-TTS_hun",
+            "languages": ["hu (Hungarian)", "other depending on model"],
+            "voice_type": "model-specific Hungarian TTS (F5)",
+        },
     ]
 
 
@@ -382,6 +496,21 @@ def list_engine_voices(name: str) -> list[dict[str, str]]:
             {"id": "Andrew", "gender": "male", "age": "adult", "notes": "neutral male"},
             {"id": "Brandon", "gender": "male", "age": "adult", "notes": "confident male"},
             {"id": "Manuel", "gender": "male", "age": "adult", "notes": "warm male"},
+        ]
+    if normalized in {"supertonic", "supertone"}:
+        # Supertonic provides a set of built-in voice styles (M1..M5, F1..F5)
+        # Some downstream tooling also labels variants V1..V5 — include both sets
+        return [
+            {"id": "M1", "gender": "male", "age": "adult", "notes": "style M1"},
+            {"id": "M2", "gender": "male", "age": "adult", "notes": "style M2"},
+            {"id": "M3", "gender": "male", "age": "adult", "notes": "style M3"},
+            {"id": "M4", "gender": "male", "age": "adult", "notes": "style M4"},
+            {"id": "M5", "gender": "male", "age": "adult", "notes": "style M5"},
+            {"id": "V1", "gender": "female", "age": "adult", "notes": "variant V1"},
+            {"id": "V2", "gender": "female", "age": "adult", "notes": "variant V2"},
+            {"id": "V3", "gender": "female", "age": "adult", "notes": "variant V3"},
+            {"id": "V4", "gender": "female", "age": "adult", "notes": "variant V4"},
+            {"id": "V5", "gender": "female", "age": "adult", "notes": "variant V5"},
         ]
     return []
 
@@ -408,17 +537,23 @@ def create_engine(
             language=language,
             device=device,
         )
-    if normalized in {"supertronic", "supertonic"}:
-        # Prefer a local supertronic/supertonic package if installed; fall back
-        # to the transformers HF pipeline if a model_name is provided.
+    if normalized in {"supertonic", "supertronic"}:
+        # Prefer the local `supertonic` package (official Python SDK). If that
+        # fails and a Hugging Face model id was provided, fall back to the HF
+        # transformers text-to-speech pipeline.
         try:
-            return SupertronicEngine(model_name=model_name, device=device)
+            return SupertronicEngine(
+                model_name=model_name,
+                device=device,
+                voice=voice or "M1",
+                speed=speed,
+                language=language,
+            )
         except RuntimeError:
-            # If a HF model id was provided, fall back to HF pipeline.
             if model_name:
                 return TransformersHFEngine(model_name=model_name, device=device)
             raise RuntimeError(
-                "Engine 'supertronic' requires the local `supertronic`/`supertonic` package, "
+                "Engine 'supertonic' requires the local `supertonic` package, "
                 "or a Hugging Face model id via --model. Example: --model owner/model-name"
             )
 
@@ -430,6 +565,13 @@ def create_engine(
             )
         return TransformersHFEngine(model_name=model_name, device=device)
 
+    if normalized in {"f5", "f5-hun", "f5_tts", "f5-tts"}:
+        # F5-TTS Hungarian models (e.g. sarpba/F5-TTS_hun) are typically
+        # usable via the Hugging Face transformers/text-to-speech pipeline.
+        # Accept an explicit --model to override the default HF id.
+        model = model_name or "sarpba/F5-TTS_hun"
+        return TransformersHFEngine(model_name=model, device=device)
+
     raise ValueError(
-        f"Unknown engine '{name}'. Supported: parler, kokoro, xtts"
+        f"Unknown engine '{name}'. Supported: parler, kokoro, xtts, f5"
     )

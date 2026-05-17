@@ -18,7 +18,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", type=Path, default=Path("./output"), help="Output folder")
     p.add_argument(
         "--engine",
-        choices=["parler", "kokoro", "xtts", "moss", "supertronic"],
+        choices=["parler", "kokoro", "xtts", "moss", "supertonic", "supertronic"],
         default="parler",
         help="TTS engine backend",
     )

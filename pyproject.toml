@@ -22,11 +22,12 @@ dependencies = [
   "beautifulsoup4>=4.12.3",
   "gradio>=5.31.0",
   "pydub>=0.25.1",
+  "coqui-tts>=0.27.5"
 ]
 
 [project.scripts]
-book2speech = "book2speech.cli:main"
-book2speech-web = "book2speech.web:main"
+book2speech = "src.cli:main"
+book2speech-web = "src.web:main"
 
 [tool.setuptools.packages.find]
-include = ["book2speech*"]
+include = ["src*"]

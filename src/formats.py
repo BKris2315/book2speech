@@ -247,57 +247,47 @@ def _load_mobi(path: Path) -> BookDocument:
     if not _HAS_MOBI_LIBRARY:
         raise RuntimeError("mobi library not installed. Install with: pip install mobi")
     
+    tempdir_path: Path | None = None
     try:
-        tempdir = tempfile.mkdtemp(prefix="book2speech_mobi_")
-        tempdir_path = Path(tempdir)
-        
-        # Extract MOBI content
-        extract(str(path), str(tempdir_path))
-        
-        # MOBI extracts to HTML files - look for the main content
-        html_file = tempdir_path / "book.html"
-        if not html_file.exists():
-            # Try to find any HTML file
-            html_files = list(tempdir_path.glob("*.html"))
-            if not html_files:
-                # Try subdirectories
-                for subdir in tempdir_path.iterdir():
-                    if subdir.is_dir():
-                        html_files = list(subdir.glob("*.html"))
-                        if html_files:
-                            html_file = html_files[0]
-                            break
-            if not html_files and not html_file.exists():
-                raise ValueError("No HTML content extracted from MOBI file.")
-            elif html_files and not html_file.exists():
-                html_file = html_files[0]
-        
-        html_content = html_file.read_text(encoding="utf-8", errors="ignore")
+        extracted_dir, extracted_file = extract(str(path))
+        tempdir_path = Path(extracted_dir)
+        extracted_path = Path(extracted_file)
+
+        if extracted_path.suffix.lower() == ".epub":
+            return _load_epub(extracted_path)
+
+        if extracted_path.suffix.lower() == ".pdf":
+            return _load_pdf(extracted_path)
+
+        if extracted_path.suffix.lower() != ".html":
+            html_candidates = list(tempdir_path.rglob("*.html"))
+            if not html_candidates:
+                raise ValueError("No HTML or EPUB content extracted from MOBI file.")
+            extracted_path = html_candidates[0]
+
+        html_content = extracted_path.read_text(encoding="utf-8", errors="ignore")
         soup = BeautifulSoup(html_content, "html.parser")
-        
-        # Clean up unwanted elements
+
         for bad in soup(["script", "style", "nav", "footer"]):
             bad.decompose()
-        
-        # Extract text
+
         all_text = soup.get_text("\n", strip=True)
-        
+
         if not all_text.strip():
             raise ValueError("No readable text content found in MOBI file.")
-        
-        # Split into chapters
+
         chapter_pairs = split_into_chapters(all_text)
         chapters = [
             Chapter(index=i + 1, title=title, text=content)
             for i, (title, content) in enumerate(chapter_pairs)
         ]
-        
+
         return BookDocument(source_path=path, title=_title_from_path(path), chapters=chapters)
     
     finally:
         # Cleanup temp directory
         import shutil as shutil_cleanup
-        if tempdir_path.exists():
+        if tempdir_path and tempdir_path.exists():
             shutil_cleanup.rmtree(tempdir_path, ignore_errors=True)
 
 

@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import shutil
 import threading
+import tempfile
 import traceback
 from pathlib import Path
 from typing import Generator
 
 import gradio as gr
-from .tts_engines import list_engine_voices
+from .audio import write_audio
+from .tts_engines import create_engine, list_engine_voices
 
 from .formats import get_available_formats, get_calibre_status
 from .pipeline import convert_book_stream
@@ -17,6 +19,13 @@ DEFAULT_STYLE = (
     "A warm, emotionally expressive audiobook narrator with natural pauses, "
     "clear diction, and gentle dramatic emphasis when appropriate."
 )
+
+DEFAULT_PREVIEW_TEXT = {
+    "hu": "Ez egy hangelőnézet az aktuálisan kiválasztott hanghoz.",
+    "de": "Dies ist eine Sprachvorschau für die aktuell ausgewählte Stimme.",
+    "es": "Esta es una vista previa de voz para la voz seleccionada.",
+    "en": "This is a voice preview for the currently selected voice.",
+}
 
 _STOP_EVENT = threading.Event()
 
@@ -59,6 +68,47 @@ def _chapter_file_choices(manifest_path: Path) -> list[tuple[str, str]]:
     return out
 
 
+def _preview_text(language: str) -> str:
+    return DEFAULT_PREVIEW_TEXT.get(language.strip().lower(), DEFAULT_PREVIEW_TEXT["en"])
+
+
+def preview_voice(
+    engine: str,
+    model_name: str,
+    style: str,
+    voice: str,
+    speed: float,
+    lang_code: str,
+    language: str,
+):
+    selected_engine = engine.strip().lower()
+    selected_voice = voice.strip()
+    if not selected_voice:
+        selected_voice = "Ana Florence" if selected_engine == "xtts" else "af_heart"
+
+    # For non-English targets, prefer XTTS for Kokoro inputs only.
+    # Do not auto-switch Parler when the user explicitly selected it.
+    if language.strip().lower() != "en" and selected_engine in {"kokoro"}:
+        selected_engine = "xtts"
+        if not voice.strip() or voice.strip() == "af_heart":
+            selected_voice = "Ana Florence"
+
+    engine_impl = create_engine(
+        selected_engine,
+        style_prompt=style,
+        model_name=model_name.strip() or None,
+        voice=selected_voice,
+        speed=float(speed),
+        lang_code=lang_code.strip() or "a",
+        language=language,
+    )
+    audio, sample_rate = engine_impl.synthesize(_preview_text(language))
+    preview_dir = Path(tempfile.mkdtemp(prefix="book2speech_voice_preview_"))
+    preview_path = preview_dir / "voice_preview.wav"
+    write_audio(preview_path, audio, sample_rate, output_format="wav")
+    return str(preview_path)
+
+
 def generate_audiobook(
     file_path: str,
     output_root: str,
@@ -94,8 +144,9 @@ def generate_audiobook(
         if not resolved_voice:
             resolved_voice = "Ana Florence" if resolved_engine == "xtts" else "af_heart"
 
-        # Kokoro/Parler are English-first. For non-English targets, force XTTS.
-        if language.strip().lower() != "en" and resolved_engine in {"kokoro", "parler"}:
+        # Kokoro is English-first. For non-English targets, auto-switch Kokoro to XTTS.
+        # Do NOT auto-switch Parler if the user explicitly selected it.
+        if language.strip().lower() != "en" and resolved_engine in {"kokoro"}:
             logs.append(
                 f"Language '{language}' is best supported by XTTS. "
                 f"Auto-switching engine from '{resolved_engine}' to 'xtts'."
@@ -244,7 +295,7 @@ def build_ui() -> gr.Blocks:
                     placeholder="Folder where chapter WAV files should be written",
                 )
                 engine = gr.Dropdown(
-                    choices=["parler", "kokoro", "xtts", "moss", "supertronic"],
+                    choices=["parler", "kokoro", "xtts", "f5", "moss", "supertonic"],
                     value="parler",
                     label="Engine",
                 )
@@ -317,10 +368,12 @@ def build_ui() -> gr.Blocks:
         with gr.Row():
             run_btn = gr.Button("Generate audiobook", variant="primary")
             stop_btn = gr.Button("Stop generation", variant="stop")
+            preview_btn = gr.Button("Preview voice")
         status = gr.Textbox(label="Status / Summary", lines=12)
         download_zip = gr.File(label="Download ZIP (chapters + manifest)")
         chapter_select = gr.Dropdown(label="Preview chapter", choices=[], interactive=True)
         chapter_audio = gr.Audio(label="Chapter preview", type="filepath")
+        voice_preview = gr.Audio(label="Voice preview", type="filepath")
         terminal = gr.Textbox(label="Terminal (background logs)", lines=16)
 
         def _update_voice_choices(selected_engine: str):
@@ -332,6 +385,8 @@ def build_ui() -> gr.Blocks:
                 default = next((c for c in choices if c == "Ana Florence"), choices[0] if choices else "")
             if selected == "kokoro":
                 default = next((c for c in choices if c == "af_heart"), choices[0] if choices else "")
+            if selected in {"supertonic", "supertone"}:
+                default = next((c for c in choices if c == "M1"), choices[0] if choices else "")
             return gr.update(choices=choices, value=default)
 
         engine.change(fn=_update_voice_choices, inputs=[engine], outputs=[voice])
@@ -362,6 +417,12 @@ def build_ui() -> gr.Blocks:
             outputs=[status, terminal],
         )
 
+        preview_btn.click(
+            fn=preview_voice,
+            inputs=[engine, model_name, style, voice, speed, lang_code, language],
+            outputs=[voice_preview],
+        )
+
         chapter_select.change(
             fn=select_chapter_audio,
             inputs=[chapter_select],
@@ -374,7 +435,7 @@ def build_ui() -> gr.Blocks:
 def main() -> None:
     app = build_ui()
     app.queue(default_concurrency_limit=1)
-    app.launch(server_name="0.0.0.0", server_port=7860)
+    app.launch(server_name="0.0.0.0", server_port=8200)
 
 
 if __name__ == "__main__":
