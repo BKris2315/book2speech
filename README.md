@@ -1,198 +1,115 @@
-# book2speech
+# Book2Speech
 
-A Python app that converts books into chapter-wise audiobook files with expressive TTS.
+Turn a book into chapter audio on your computer. The local studio defaults to Hungarian when you install [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) selected. The CLI defaults to OmniVoice and English.
 
-## Features
+![Book2Speech desktop studio](docs/desktop.png)
 
-- Input formats:
-  - `.txt`
-  - `.docx`
-  - `.epub`
-  - `.pdf`
-  - `.azw`, `.azw3`, `.mobi` *(via Calibre conversion)*
-- Chapter-level output: WAV or MP3 per chapter
-- Engines: Parler, Kokoro, XTTS v2
-- Web UI with progress logs and chapter preview player
-- Output `manifest.json` for generated chapters
+[Dark theme](docs/desktop-dark.png) · [Web studio](docs/web.png)
 
-## Engines, models, voices, languages
+## Install on Windows or Linux
 
-### Parler
+Use Python 3.11 in a fresh virtual environment. From the repository root, run `python -m venv .venv` and activate the environment.
 
-- Engine: `parler`
-- Model ID: `parler-tts/parler-tts-mini-v1`
-- Best language: English
-- Voice control: style prompt text (`--style`), no fixed voice list
+| Platform | Activation |
+| --- | --- |
+| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
+| Windows Command Prompt | `.venv\Scripts\activate.bat` |
+| Linux Bash | `source .venv/bin/activate` |
 
-### Kokoro
+Upgrade pip with `python -m pip install -U pip`. The OmniVoice profile pins PyTorch and torchaudio to 2.8.0. For NVIDIA acceleration, install matching CUDA builds of that pair first, following the [OmniVoice model card](https://huggingface.co/k2-fsa/OmniVoice#usage).
 
-- Engine: `kokoro`
-- Model: `hexgrad/Kokoro-82M` (through `kokoro` package)
-- Best language: English
-- Voice IDs in this app:
-  - Female adult: `af_heart`, `af_bella`, `af_nicole`, `af_sarah`
-  - Male adult: `am_adam`, `am_eric`, `am_michael`
-  - British female adult: `bf_emma`, `bf_isabella`
-  - British male adult: `bm_george`, `bm_lewis`
+Choose one installation profile. Both include the desktop and web apps. The first preview or conversion downloads model weights.
 
-### XTTS v2 (multilingual)
+| Profile | Command |
+| --- | --- |
+| OmniVoice with Hungarian | `python -m pip install -r requirements.txt` |
+| Kokoro for English | `python -m pip install -r requirements-kokoro.txt` |
 
-- Engine: `xtts`
-- Model ID: `tts_models/multilingual/multi-dataset/xtts_v2`
-- Supported in this app: English (`en`), Spanish (`es`), German (`de`), Hungarian (`hu`)
-- Speaker presets (examples):
-  - Female adult: `Ana Florence`, `Claribel Dervla`, `Daisy Studious`, `Gracie Wise`, `Tammie Ema`
-  - Male adult: `Alfie`, `Albert`, `Andrew`, `Brandon`, `Manuel`
+The package dependencies and engine extras live in `pyproject.toml`. To add a single interface to an existing engine environment, run `python -m pip install -e ".[desktop]"` or `python -m pip install -e ".[web]"`. Run `python -m pip check` to check the installed environment.
 
-Notes:
+## Start the desktop app
 
-- No preset is explicitly tagged as “old”.
-- You can inspect available models/voices from CLI:
+Run `book2speech-gui` or `python -m src.desktop`. To open a file directly, use `book2speech-gui regeny.epub`. The Qt window runs without a browser or local server. On Windows, create a shortcut to `.venv\Scripts\book2speech-gui.exe`. On Linux, run `python install_linux_shortcut.py` from the activated environment to add Book2Speech to your application menu.
+
+Use the theme switch in the top right to change between warm paper and charcoal. The desktop and web apps remember the choice independently. With just the Kokoro profile installed, both interfaces open with Kokoro selected.
+
+1. Drop a UTF-8 TXT, DOCX, EPUB or text-based PDF into **Book**. For AZW, AZW3 or MOBI, install Calibre with `ebook-convert` on your PATH. MOBI can also use `pip install -e ".[mobi]"`.
+2. Check the detected chapters and word counts. Page ranges such as `1-10,15` refer to PDF pages or virtual pages of 1,800 characters for other formats. Click **Apply** to update the range and reset the chapter selection.
+3. Preview the narrator. Try a short sentence from the book containing Hungarian names, long vowels and dialogue. The preview textbox only changes the audition passage.
+4. Choose WAV or MP3 (requires FFmpeg on PATH). Click **Create audiobook**. Use the player at the bottom to switch between previews and completed chapters. Stop takes effect between model calls.
+5. Click **Open folder** for the chapter files and JSON manifest. Each run gets a separate folder under `~/Book2Speech` by default. Change it with **Browse** or set `BOOK2SPEECH_OUTPUT` before launch.
+
+## Optional web interface
+
+Run `book2speech-web` and open [the studio](http://127.0.0.1:8200). It binds to loopback, handles one narration at a time and offers a ZIP download of completed books.
+
+Web jobs use `output/<job>/<title>/`. Set `BOOK2SPEECH_OUTPUT` before launch to choose a different root. Download links last until server restart. Files stay on disk. Allow space for temporary uncompressed chapter audio and the final ZIP.
+
+## Sentence boundaries
+
+The desktop and web studios default to a 450-character target. Book2Speech picks the nearest sentence ending and keeps trailing quotation marks or brackets with the text. It can go up to 20% past the target, so a sentence ending at character 462 can win over one ending at 390. At 450 the upper limit is 540. Clear **Allow up to 20% extra** to enforce the exact limit.
+
+In the CLI, `--max-chars` is a hard limit by default. Add `--flexible-chunks` for the same behavior as the studios. The splitter skips common Hungarian and English abbreviations and decimal points. When a sentence is too long it tries clause breaks, then whitespace, then a hard split for unbroken text. These rules are heuristics and can miss unusual punctuation.
+
+## Use a voice recording
+
+Select **OmniVoice → Voice source → Clone from sample** in either studio. [Desktop controls](docs/voice-cloning.png)
+
+1. Choose a WAV, FLAC or MP3 clip of one speaker whose voice you have permission to use. Aim for 3–10 seconds of clear speech without music or background voices. The app accepts 1–20 seconds, mono or stereo, up to 16 MiB.
+2. Enter the exact words in **Transcript**. This saves an extra model download. Leaving it blank lets OmniVoice run local Whisper transcription on the CPU to conserve GPU memory.
+3. Choose the book language, preview a few lines, then create the audiobook. The preview text is what the narrator will read, separate from the recording transcript.
+
+```bash
+book2speech regeny.epub --language hu --ref-audio narrator.wav \
+  --ref-text "A folyó fölött kigyúltak az első csillagok." \
+  --max-chars 450 --flexible-chunks --chapters 1
+```
+
+Replace the example transcript with the words actually spoken. Use either a recording or `--style`. The app prepares the voice once for the book. The local studio can reuse it between preview and export when the sample, transcript and voice settings match. The manifest records `reference` as the voice. The recording and transcript stay out of the export folder and ZIP.
+
+## Hungarian narration
+
+```bash
+book2speech regeny.epub --language hu --style "female, middle-aged, low pitch" \
+  --steps 16 --speed 1.0 --max-chars 450 --chapters 1 --format wav
+```
+
+Try 16 steps for a quick pass and 32 for the standard setting. Compare a short chapter on your hardware. The manifest records audio duration and rendering time in seconds per chapter, excluding initial model loading. Shorter chunks reduce the wait between progress updates. The exporter inserts a 350 ms pause between chunks and normalizes each chapter as a whole.
+
+[OmniVoice voice design](https://github.com/k2-fsa/OmniVoice) takes comma-separated attributes. Examples include `male, moderate pitch` and `female, whisper`. Inline cues such as `[laughter]` belong in the source text. Free-form emotion instructions are not supported by this adapter.
+
+In voice design mode, Book2Speech generates a short reference in the chosen language and reuses its voice prompt throughout the book. The studio keeps the last narrator for a preview and conversion with matching settings. A new process or a change of voice settings can produce a different speaker. For languages outside the four studio choices, use an OmniVoice language code with `--language`. The first excerpt then supplies the reference text.
+
+Hungarian headings such as `Első fejezet`, `II. FEJEZET` and `3. fejezet` are detected in plain text and extracted PDF text. EPUB uses spine order and DOCX uses heading styles.
+
+## Other engines
+
+Install the extra you need, for example `python -m pip install -e ".[kokoro]"`. Restart the studio after installing an engine. Use separate environments for conflicting dependencies, especially Parler and OmniVoice. The engine menu lists adapters even when their dependencies are absent.
+
+| Extra | CLI engine | Controls |
+| --- | --- | --- |
+| omnivoice | omnivoice | Language, voice design or cloning, speed, diffusion steps |
+| kokoro | kokoro | Speaker ID and language code, e.g. `--voice af_heart --lang-code a` |
+| xtts | xtts | Speaker and language, e.g. `--voice "Ana Florence" --language hu` |
+| parler | parler | Free-form description via `--style` |
+| supertonic | supertonic | Speaker, speed and SDK-supported language |
+| hf | moss, f5 | Experimental Transformers pipeline adapters. Supply a compatible model with `--model`. Native MOSS and F5 checkpoints may require separate runtimes. |
 
 ```bash
 book2speech --list-models
 book2speech --engine kokoro --list-voices
-book2speech --engine xtts --list-voices
+book2speech book.pdf --engine kokoro --pages 3-10 --output ./audiobooks --format mp3
+python -m src --help
 ```
-## Setup
+
+The CLI writes to `<output>/<title>/`. Use a separate output root to keep different takes of the same book.
+
+## Development
 
 ```bash
-cd /home/asura/repos/tts
-  - `.mobi` *(via pure Python library, no installation needed)*
-  - `.azw`, `.azw3` *(via Calibre conversion, optional)*
+python -m pip install -e ".[test]"
+python -m unittest discover -s tests -v
+python -m src.web
 ```
 
-Optional package install:
-
-```bash
-pip install -e .
-```
-
-## Can I run it without installing the package?
-
-Yes.
-
-After dependency install, run directly from source:
-
-```bash
-python -m book2speech.cli ./my_book.epub --output ./audiobooks
-python -m book2speech.web
-```
-
-## CLI usage examples
-
-Basic:
-
-```bash
-book2speech ./my_book.epub --output ./audiobooks
-```
-
-Export only selected chapters:
-
-```bash
-book2speech ./books/dune.epub --chapters 1,3,5-8 --output ./audiobooks
-```
-
-Export only selected PDF pages (then chapter-split inside that subset):
-
-```bash
-book2speech ./books/scan.pdf --pages 10-40,55 --output ./audiobooks
-```
-
-Expressive Parler (English):
-
-```bash
-book2speech ./books/dune.epub \
-  --engine parler \
-  --style "A warm, immersive narrator, expressive but controlled, clear diction, subtle dramatic emphasis." \
-  --max-chars 850 \
-  --format mp3 \
-  --output ./audiobooks
-```
-
-Kokoro:
-
-```bash
-book2speech ./my_book.txt \
-  --engine kokoro \
-  --voice af_heart \
-  --speed 1.0 \
-  --format wav \
-  --output ./audiobooks
-```
-
-Spanish (XTTS):
-
-```bash
-book2speech ./books/novela.epub \
-  --engine xtts \
-  --language es \
-  --voice "Ana Florence" \
-  --format mp3 \
-  --output ./audiobooks
-```
-
-German (XTTS):
-
-```bash
-book2speech ./books/roman.epub \
-  --engine xtts \
-  --language de \
-  --voice "Albert" \
-  --format mp3 \
-  --output ./audiobooks
-```
-
-Hungarian (XTTS):
-
-```bash
-book2speech ./books/regeny.epub \
-  --engine xtts \
-  --language hu \
-  --voice "Gracie Wise" \
-  --format mp3 \
-  --output ./audiobooks
-```
-
-## Web UI
-
-Start:
-
-```bash
-book2speech-web
-```
-
-Open [http://localhost:7860](http://localhost:7860), then:
-
-- upload a book file
-- choose engine (`parler`, `kokoro`, or `xtts`)
-- set voice/style/speed
-- set language (`en`, `es`, `de`, `hu`) when using XTTS
-- choose output format (`wav` or `mp3`)
-- optionally filter chapters (`1,3,5-8`)
-- optionally filter PDF pages (`1-20,25`)
-- generate audio, preview chapters, download ZIP
-
-## Output
-
-For a book titled `My Story`:
-
-- `output/my-story/001_Chapter 1.wav` (or `.mp3`)
-- `output/my-story/002_Chapter 2.wav` (or `.mp3`)
-- `output/my-story/manifest.json`
-
-## Notes on AZW/AZW3/MOBI
-
-AZW-family formats are converted via Calibre `ebook-convert` first.
-
-Install Calibre and ensure `ebook-convert` is available in shell `PATH`.
-
-DRM-protected books generally cannot be processed.
-
-## Practical quality tips
-
-- For English expressive narration, use `parler` or `kokoro`.
-- For Spanish/German/Hungarian, prefer `xtts` with `--language es|de|hu`.
-- Tune chunking with `--max-chars` for cadence.
-- GPU is strongly recommended for speed.
-- MP3 export requires `ffmpeg` in system `PATH`.
+Tests use silent arrays and a mock model. They exercise the adapter, chapter selection, export, interruptions and web requests without downloading weights. For a listening check, run the Hungarian example with a short book and compare the preview with later chapters.

@@ -2,16 +2,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import ast
-from contextlib import contextmanager
+from importlib.util import find_spec
 import logging
 import re
 from typing import Any
 
 import numpy as np
-import torch
-from parler_tts import ParlerTTSForConditionalGeneration
-from transformers import AutoTokenizer
-from transformers import pipeline as hf_pipeline
 
 KOKORO_VOICES: list[dict[str, str]] = [
     {"id": "af_heart", "gender": "female", "age": "adult", "notes": "warm expressive"},
@@ -73,6 +69,19 @@ def _extract_unsupported_chars(error_message: str) -> set[str]:
     return {ch for ch in parsed if isinstance(ch, str) and ch}
 
 
+def engine_import_error(engine: str, exc: Exception) -> RuntimeError:
+    """Expose the underlying error when Transformers wraps a failed lazy import."""
+    if isinstance(exc, ModuleNotFoundError) and exc.name == engine:
+        return RuntimeError(f"Missing {engine}. Install book2speech[{engine}] in the active environment.")
+    cause = exc
+    while cause.__cause__ is not None:
+        cause = cause.__cause__
+    detail = str(cause)
+    if "torchvision" in detail.lower():
+        detail += " Check that torchvision matches PyTorch with python -m pip check."
+    return RuntimeError(f"Could not load {engine}. {detail}")
+
+
 class BaseTTSEngine(ABC):
     @abstractmethod
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
@@ -89,20 +98,21 @@ class ParlerEngine(BaseTTSEngine):
         ),
         device: str | None = None,
     ):
+        import torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        from parler_tts import ParlerTTSForConditionalGeneration
+        from transformers import AutoTokenizer
         self.model = ParlerTTSForConditionalGeneration.from_pretrained(model_name).to(self.device)
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.style_prompt = style_prompt
+        self.description_ids = self.tokenizer(style_prompt, return_tensors="pt").input_ids.to(self.device)
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
-        description_ids = self.tokenizer(self.style_prompt, return_tensors="pt").input_ids.to(
-            self.device
-        )
+        import torch
         prompt_ids = self.tokenizer(text, return_tensors="pt").input_ids.to(self.device)
 
         with torch.no_grad():
             audio = self.model.generate(
-                input_ids=description_ids,
+                input_ids=self.description_ids,
                 prompt_input_ids=prompt_ids,
                 do_sample=True,
                 temperature=1.0,
@@ -113,40 +123,42 @@ class ParlerEngine(BaseTTSEngine):
         return audio_np, sr
 
 
+def _cached_hub_file(repo_id: str, filename: str) -> str | None:
+    """Path of a file already in the Hugging Face cache, found without network access."""
+    from huggingface_hub import try_to_load_from_cache
+
+    path = try_to_load_from_cache(repo_id, filename)
+    return path if isinstance(path, str) else None
+
+
+def cached_snapshot(repo_id: str) -> str | None:
+    """Folder of a model repo already in the Hugging Face cache, found without network access."""
+    from huggingface_hub import snapshot_download
+
+    try:
+        return snapshot_download(repo_id, local_files_only=True)
+    except Exception:  # Not cached yet, or not a Hub id at all.
+        return None
+
+
 class KokoroEngine(BaseTTSEngine):
     def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang_code: str = "a", device: str | None = None):
         try:
             from kokoro import KPipeline  # type: ignore
-        except Exception as exc:  # pragma: no cover
-            raise RuntimeError(
-                "Kokoro engine selected, but `kokoro` is not installed. Install it first."
-            ) from exc
-        {
-            "engine": "supertonic",
-            "default_model": "Supertone/supertonic-3",
-            "languages": ["hu", "en", "de", "es", "etc."],
-            "voice_type": "built-in voice styles (M1..M5, F1..F5); requires supertonic Python package",
-        },
-
-        # If a GPU device is requested, prefer it when KPipeline supports a device arg.
-        self.voice = voice
+        except (ImportError, RuntimeError, OSError) as exc:
+            raise engine_import_error("kokoro", exc) from exc
+        # Kokoro asks the Hub about every file on each load, even when cached; on a host
+        # with broken IPv6 each request stalls for tens of seconds. Use cached copies directly.
+        repo = "hexgrad/Kokoro-82M"
+        config, weights = (_cached_hub_file(repo, name) for name in ("config.json", "kokoro-v1_0.pth"))
+        model = True
+        if config and weights:
+            from kokoro import KModel  # type: ignore
+            import torch
+            model = KModel(repo, config, weights).to(device or ("cuda" if torch.cuda.is_available() else "cpu")).eval()
+        self.voice = ",".join(_cached_hub_file(repo, f"voices/{v}.pt") or v for v in voice.split(","))
         self.speed = speed
-        try:
-            if device and device.startswith("cuda"):
-                # Some KPipeline versions accept a `device` or `use_cuda` argument.
-                # Try common parameter names; fall back to default ctor if unsupported.
-                try:
-                    self.pipeline = KPipeline(lang_code=lang_code, device=device)  # type: ignore
-                except TypeError:
-                    try:
-                        self.pipeline = KPipeline(lang_code=lang_code, use_cuda=True)  # type: ignore
-                    except TypeError:
-                        self.pipeline = KPipeline(lang_code=lang_code)  # type: ignore
-            else:
-                self.pipeline = KPipeline(lang_code=lang_code)  # type: ignore
-        except Exception:
-            # If anything goes wrong, fall back to a basic pipeline init.
-            self.pipeline = KPipeline(lang_code=lang_code)  # type: ignore
+        self.pipeline = KPipeline(lang_code=lang_code, repo_id=repo, model=model, **({"device": device} if device else {}))
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         segments = []
@@ -182,8 +194,9 @@ class XTTSEngine(BaseTTSEngine):
             ) from exc
 
         _configure_xtts_runtime_logging()
+        import torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.tts = _load_xtts_with_torch26_fallback(TTS, model_name=model_name).to(self.device)
+        self.tts = TTS(model_name=model_name).to(self.device)
         self.speaker = speaker
         self.language = XTTS_LANGUAGE_MAP.get(language.strip().lower(), "en")
         self.sample_rate = int(getattr(self.tts.synthesizer, "output_sample_rate", 24000))
@@ -225,7 +238,9 @@ class TransformersHFEngine(BaseTTSEngine):
         if model_name is None:
             raise RuntimeError("Transformers HF engine requires a model_name (Hugging Face model id).")
         # device: 'cuda' -> device_index 0, otherwise -1 for CPU
-        device_index = 0 if device and device.startswith("cuda") and torch.cuda.is_available() else -1
+        import torch
+        from transformers import pipeline as hf_pipeline
+        device_index = 0 if (device or "cuda").startswith("cuda") and torch.cuda.is_available() else -1
         try:
             self._pipe = hf_pipeline("text-to-speech", model=model_name, device=device_index)
         except Exception as exc:
@@ -261,7 +276,7 @@ class SupertronicEngine(BaseTTSEngine):
         speed: float = 1.0,
         language: str = "en",
     ):
-        self.device = device or ("cpu" if not torch.cuda.is_available() else "cuda")
+        self.device = device or "cpu"
         self.voice_name = voice
         self.speed = speed
         self.language = language
@@ -389,45 +404,6 @@ class SupertronicEngine(BaseTTSEngine):
             raise RuntimeError(f"Supertonic synthesis failed: {exc}") from exc
 
 
-@contextmanager
-def _torch_load_weights_only_disabled_temporarily():
-    """Temporarily force torch.load(..., weights_only=False).
-
-    PyTorch 2.6 changed torch.load default `weights_only` from False to True.
-    Some Coqui XTTS checkpoints/config objects require full unpickling.
-    """
-
-    original_torch_load = torch.load
-
-    def _patched_torch_load(*args, **kwargs):
-        kwargs.setdefault("weights_only", False)
-        return original_torch_load(*args, **kwargs)
-
-    torch.load = _patched_torch_load
-    try:
-        yield
-    finally:
-        torch.load = original_torch_load
-
-
-def _load_xtts_with_torch26_fallback(tts_cls: Any, model_name: str):
-    """Load XTTS model and recover from torch>=2.6 `weights_only` default errors."""
-    try:
-        return tts_cls(model_name=model_name)
-    except Exception as exc:
-        message = str(exc)
-        needs_fallback = (
-            "Weights only load failed" in message
-            or "Unsupported global" in message
-            or "weights_only" in message
-        )
-        if not needs_fallback:
-            raise
-
-        with _torch_load_weights_only_disabled_temporarily():
-            return tts_cls(model_name=model_name)
-
-
 def _configure_xtts_runtime_logging() -> None:
     """Silence known non-actionable transformers warnings in XTTS runtime.
 
@@ -439,8 +415,23 @@ def _configure_xtts_runtime_logging() -> None:
     logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
 
 
+def studio_engine() -> str:
+    """Choose an installed backend without importing its model stack."""
+    for module, name in (("omnivoice", "omnivoice"), ("kokoro", "kokoro"),
+                         ("TTS", "xtts"), ("supertonic", "supertonic"), ("parler_tts", "parler")):
+        if find_spec(module) is not None:
+            return name
+    return "omnivoice"
+
+
 def list_engine_models() -> list[dict[str, Any]]:
     return [
+        {
+            "engine": "omnivoice",
+            "default_model": "k2-fsa/OmniVoice",
+            "languages": ["hu", "en", "es", "de", "other OmniVoice language codes"],
+            "voice_type": "voice design or reference recording",
+        },
         {
             "engine": "parler",
             "default_model": "parler-tts/parler-tts-mini-v1",
@@ -466,8 +457,8 @@ def list_engine_models() -> list[dict[str, Any]]:
             "voice_type": "model-specific speakers",
         },
         {
-            "engine": "supertronic",
-            "default_model": "(provide HuggingFace model id for Supertronic-3, e.g. owner/model)",
+            "engine": "supertonic",
+            "default_model": "Supertonic SDK default",
             "languages": ["hu", "en", "other depending on model"],
             "voice_type": "model-specific speakers",
         },
@@ -497,39 +488,44 @@ def list_engine_voices(name: str) -> list[dict[str, str]]:
             {"id": "Brandon", "gender": "male", "age": "adult", "notes": "confident male"},
             {"id": "Manuel", "gender": "male", "age": "adult", "notes": "warm male"},
         ]
-    if normalized in {"supertonic", "supertone"}:
-        # Supertonic provides a set of built-in voice styles (M1..M5, F1..F5)
-        # Some downstream tooling also labels variants V1..V5 — include both sets
+    if normalized in {"supertonic", "supertronic"}:
         return [
-            {"id": "M1", "gender": "male", "age": "adult", "notes": "style M1"},
-            {"id": "M2", "gender": "male", "age": "adult", "notes": "style M2"},
-            {"id": "M3", "gender": "male", "age": "adult", "notes": "style M3"},
-            {"id": "M4", "gender": "male", "age": "adult", "notes": "style M4"},
-            {"id": "M5", "gender": "male", "age": "adult", "notes": "style M5"},
-            {"id": "V1", "gender": "female", "age": "adult", "notes": "variant V1"},
-            {"id": "V2", "gender": "female", "age": "adult", "notes": "variant V2"},
-            {"id": "V3", "gender": "female", "age": "adult", "notes": "variant V3"},
-            {"id": "V4", "gender": "female", "age": "adult", "notes": "variant V4"},
-            {"id": "V5", "gender": "female", "age": "adult", "notes": "variant V5"},
+            {"id": f"{prefix}{i}", "gender": gender, "age": "adult", "notes": "built-in"}
+            for prefix, gender in [("M", "male"), ("F", "female")]
+            for i in range(1, 6)
         ]
     return []
 
 
-def create_engine(
+def create_engine(name: str, style_prompt: str, **options):
+    """Build the named engine. Text too long for GPU memory is split into smaller chunks."""
+    from .gpu import FittedEngine
+
+    return FittedEngine(_build_engine(name, style_prompt, **options))
+
+
+def _build_engine(
     name: str,
     style_prompt: str,
     model_name: str | None = None,
-    voice: str = "af_heart",
+    voice: str = "",
     speed: float = 1.0,
     lang_code: str = "a",
     language: str = "en",
     device: str | None = None,
+    steps: int = 32,
+    reference=None,
 ) -> BaseTTSEngine:
     normalized = name.strip().lower()
+    if reference and normalized != "omnivoice":
+        raise ValueError("Reference recordings require OmniVoice.")
+    if normalized == "omnivoice":
+        from .omni import OmniVoiceEngine
+        return OmniVoiceEngine(model_name, style_prompt, language, speed, steps, device, reference)
     if normalized == "parler":
         return ParlerEngine(model_name=model_name or "parler-tts/parler-tts-mini-v1", style_prompt=style_prompt, device=device)
     if normalized == "kokoro":
-        return KokoroEngine(voice=voice, speed=speed, lang_code=lang_code, device=device)
+        return KokoroEngine(voice=voice or "af_heart", speed=speed, lang_code=lang_code, device=device)
     if normalized == "xtts":
         return XTTSEngine(
             model_name=model_name or "tts_models/multilingual/multi-dataset/xtts_v2",
@@ -573,5 +569,5 @@ def create_engine(
         return TransformersHFEngine(model_name=model, device=device)
 
     raise ValueError(
-        f"Unknown engine '{name}'. Supported: parler, kokoro, xtts, f5"
+        f"Unknown engine '{name}'. See --list-models"
     )

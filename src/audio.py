@@ -1,62 +1,54 @@
-from __future__ import annotations
-
+"""Bounded-memory chapter export with a single peak level per chapter."""
 from pathlib import Path
+from tempfile import TemporaryDirectory, TemporaryFile
+import wave
 
 import numpy as np
-import soundfile as sf
+
+PAUSE = 0.35  # Seconds of silence between chunks.
 
 
-def normalize_audio(audio: np.ndarray, peak: float = 0.95) -> np.ndarray:
-    if audio.size == 0:
-        return audio
-    m = np.max(np.abs(audio))
-    if m <= 1e-9:
-        return audio
-    return (audio / m) * peak
+class ChapterWriter:
+    def __init__(self):
+        self.raw = TemporaryFile()
+        self.rate = 0
+        self.peak = 0.0
+        self.frames = 0
 
+    def close(self):
+        self.raw.close()
 
-def join_segments(segments: list[np.ndarray], sample_rate: int, pause_seconds: float = 0.35) -> np.ndarray:
-    if not segments:
-        return np.array([], dtype=np.float32)
+    def append(self, audio, rate):
+        """Add audio after a short pause. Returns where it sits in the chapter, in seconds."""
+        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if not samples.size or not np.isfinite(samples).all() or rate <= 0:
+            raise ValueError("The engine returned empty or invalid audio.")
+        if self.rate:
+            if rate != self.rate:
+                raise ValueError("Sample rate changed within a chapter.")
+            pause = int(rate * PAUSE)
+            self.raw.write(bytes(pause * 4))
+            self.frames += pause
+        self.rate = rate
+        self.peak = max(self.peak, float(np.max(np.abs(samples))))
+        self.raw.write(samples.tobytes())
+        self.frames += samples.size
+        return (self.frames - samples.size) / rate, self.frames / rate
 
-    pause = np.zeros(int(sample_rate * pause_seconds), dtype=np.float32)
-    out: list[np.ndarray] = []
-    for i, seg in enumerate(segments):
-        out.append(seg.astype(np.float32))
-        if i < len(segments) - 1:
-            out.append(pause)
+    def export(self, target: Path, bitrate: int | None = None, master: bool = False):
+        """Write the chapter to target, in the format its suffix names."""
+        from .export import encode
 
-    merged = np.concatenate(out)
-    return normalize_audio(merged)
-
-
-def write_wav(path: str, audio: np.ndarray, sample_rate: int) -> None:
-    sf.write(path, audio, sample_rate)
-
-
-def write_audio(path: str | Path, audio: np.ndarray, sample_rate: int, output_format: str = "wav") -> None:
-    fmt = output_format.strip().lower()
-    target = str(path)
-
-    if fmt == "wav":
-        sf.write(target, audio, sample_rate)
-        return
-
-    if fmt == "mp3":
-        try:
-            from pydub import AudioSegment
-        except Exception as exc:  # pragma: no cover
-            raise RuntimeError("MP3 export needs `pydub` (and ffmpeg installed on system).") from exc
-
-        clipped = np.clip(audio, -1.0, 1.0)
-        pcm16 = (clipped * 32767.0).astype(np.int16)
-        segment = AudioSegment(
-            data=pcm16.tobytes(),
-            sample_width=2,
-            frame_rate=sample_rate,
-            channels=1,
-        )
-        segment.export(target, format="mp3", bitrate="192k")
-        return
-
-    raise ValueError(f"Unsupported output format: {output_format}")
+        gain = 0.95 * 32767 / self.peak if self.peak > 1e-9 else 32767
+        self.raw.seek(0)
+        with TemporaryDirectory(dir=target.parent) as tmp:
+            wav = Path(tmp) / "chapter.wav"
+            with wave.open(str(wav), "wb") as stream:
+                stream.setparams((1, 2, self.rate, 0, "NONE", ""))
+                while block := self.raw.read(1024 * 1024):
+                    pcm = (np.frombuffer(block, np.float32) * gain).astype("<i2")
+                    stream.writeframesraw(pcm.tobytes())
+            if target.suffix == ".wav" and not master:
+                wav.replace(target)
+            else:
+                encode(wav, target, target.suffix[1:], bitrate, master=master)

@@ -4,28 +4,52 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "book2speech"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert books into chapter-wise emotional speech audio"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-  "torch>=2.2.0",
-  "transformers==4.46.1",
-  "parler-tts>=0.2.0",
-  "kokoro>=0.9.2",
-  "numpy>=1.26.0",
-  "soundfile>=0.12.1",
-  "tqdm>=4.66.0",
-  "pypdf>=5.0.0",
-  "python-docx>=1.1.2",
-  "ebooklib>=0.18",
   "beautifulsoup4>=4.12.3",
-  "gradio>=5.31.0",
-  "pydub>=0.25.1",
-  "coqui-tts>=0.27.5"
+  "ebooklib>=0.18",
+  "numpy>=1.26",
+  "Markdown>=3.5",
+  "pypdf>=5",
+  "python-docx>=1.1.2",
+  "tqdm>=4.66",
 ]
 
+[project.optional-dependencies]
+desktop = ["PyQt6>=6.6,<7"]
+web = [
+  "fastapi>=0.111",
+  "pydantic>=2,<3",
+  "python-multipart>=0.0.20",
+  "uvicorn>=0.29",
+]
+omnivoice = [
+  "omnivoice>=0.2.1,<0.3",
+  "soundfile>=0.12.1",
+  "torch==2.8.0",
+  "torchaudio==2.8.0",
+  "transformers>=5.3,<6",
+]
+kokoro = ["kokoro>=0.9.4,<1"]
+parler = ["parler-tts>=0.2.0", "torch", "transformers==4.46.1"]
+xtts = ["coqui-tts>=0.27.5", "torch", "torchaudio"]
+supertonic = ["supertonic"]
+hf = ["transformers", "torch"]
+mobi = ["mobi"]
+test = ["httpx>=0.27", "soundfile>=0.12.1", "book2speech[web,desktop]"]
+
+[tool.setuptools.package-data]
+src = ["static/*"]
+
+[project.gui-scripts]
+book2speech-gui = "src.desktop:main"
+
 [project.scripts]
+book2speech-convert = "src.convert:main"
+book2speech-preprocess = "src.preprocess:main"
 book2speech = "src.cli:main"
 book2speech-web = "src.web:main"
 

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .pipeline import convert_book
+from .reference import VoiceReference
 from .tts_engines import list_engine_models, list_engine_voices
-import sys
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,8 +19,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", type=Path, default=Path("./output"), help="Output folder")
     p.add_argument(
         "--engine",
-        choices=["parler", "kokoro", "xtts", "moss", "supertonic", "supertronic"],
-        default="parler",
+        choices=[m["engine"] for m in list_engine_models()] + ["supertronic"],
+        default="omnivoice",
         help="TTS engine backend",
     )
     p.add_argument(
@@ -27,17 +28,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional model name override for the selected engine",
     )
+    p.add_argument("--ref-audio", type=Path, help="OmniVoice reader sample (WAV, FLAC or MP3)")
+    p.add_argument("--ref-text", default="", help="Exact sample transcript. Omit to use local Whisper.")
+    p.add_argument("--flexible-chunks", action="store_true",
+                   help="Allow up to 20%% beyond --max-chars to reach a nearer sentence end.")
+    p.add_argument("--steps", type=int, default=32, help="OmniVoice diffusion steps (16 fast, 32 standard)")
     p.add_argument(
         "--style",
-        default=(
-            "A warm, emotionally expressive audiobook narrator with natural pauses, "
-            "clear diction, and gentle dramatic emphasis when appropriate."
-        ),
-        help="Style prompt guiding emotion, pacing, and tone.",
+        default=None,
+        help="OmniVoice attributes e.g. female, low pitch or Parler description",
     )
     p.add_argument(
         "--voice",
-        default="af_heart",
+        default="",
         help="Voice/speaker preset (Kokoro: af_heart, XTTS: Ana Florence)",
     )
     p.add_argument(
@@ -53,7 +56,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--language",
-        choices=["en", "es", "de", "hu"],
         default="en",
         help="Content language (used by multilingual engines like XTTS)",
     )
@@ -110,34 +112,36 @@ def main() -> None:
     if not args.input.exists():
         raise SystemExit(f"Input file not found: {args.input}")
 
-    resolved_voice = (args.voice or "").strip()
-    # Determine available voices for the engine and validate the provided voice
-    available = [v.get("id") for v in list_engine_voices(args.engine) if v.get("id")]
-    # Default per-engine voice
-    defaults = {"xtts": "Ana Florence", "kokoro": "af_heart", "parler": ""}
-    if not resolved_voice:
-        resolved_voice = defaults.get(args.engine, "")
-    else:
-        if available:
-            if resolved_voice not in available:
-                print(
-                    f"Warning: voice '{resolved_voice}' is not available for engine '{args.engine}'. "
-                    f"Falling back to default '{defaults.get(args.engine, '')}'.",
-                    file=sys.stderr,
-                )
-                resolved_voice = defaults.get(args.engine, "")
-        else:
-            # No known voice list for this engine; accept user value but warn
-            print(
-                f"Note: no preset voice list available for engine '{args.engine}'. Using '{resolved_voice}'.",
-                file=sys.stderr,
-            )
+    if args.engine == "xtts" and args.language not in {"en", "hu", "de", "es"}:
+        parser.error("XTTS supports en, hu, de and es in this app.")
+    reference = None
+    if args.ref_text and not args.ref_audio:
+        parser.error("--ref-text requires --ref-audio.")
+    if args.ref_audio:
+        if args.engine != "omnivoice" or args.style or args.voice:
+            parser.error("--ref-audio requires OmniVoice without --style or --voice.")
+        try:
+            reference = VoiceReference.from_path(args.ref_audio, args.ref_text)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    available = [v["id"] for v in list_engine_voices(args.engine)]
+    resolved_voice = args.voice.strip()
+    if available and resolved_voice not in available:
+        if resolved_voice:
+            print(f"Unknown preset '{resolved_voice}'. Using '{available[0]}'.", file=sys.stderr)
+        resolved_voice = available[0]
+    if args.engine == "omnivoice" and resolved_voice:
+        parser.error("Use --style for OmniVoice voice design.")
+    style = args.style or ("A warm, expressive audiobook narrator." if args.engine == "parler" else "")
 
     out_dir = convert_book(
         input_path=args.input,
         output_root=args.output,
         engine_name=args.engine,
-        style_prompt=args.style,
+        style_prompt=style,
+        steps=args.steps,
+        reference=reference,
+        flexible_chunks=args.flexible_chunks,
         model_name=args.model,
         voice=resolved_voice,
         speed=args.speed,

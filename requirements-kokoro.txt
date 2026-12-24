@@ -1,0 +1,4 @@
+# Alternative installation for Kokoro in a fresh environment.
+-e .[desktop,web,kokoro]
+# English G2P model for Kokoro. Without it, misaki pip-installs it on first use.
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

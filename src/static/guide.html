@@ -1,0 +1,179 @@
+<html><body>
+<a name="start"></a>
+<h2>Book2Speech guide</h2>
+<p>Three steps make an audiobook:</p>
+<ol>
+<li><b>Book</b>: open or drop a book, choose pages and chapters.</li>
+<li><b>Narrator</b>: choose an engine and a voice, then press <i>Preview voice</i> until you like it.</li>
+<li><b>Export</b>: choose a format and quality, then press <i>Create audiobook</i>.</li>
+</ol>
+<p>Hover over any setting for a short explanation. <b>F1</b> opens this guide. <i>Help → Engines and their options</i> opens it at the engine you use.</p>
+<p>Contents: <a href="#engines">Engines</a> · <a href="#voices">Voices for audiobooks</a> ·
+<a href="#narrator">Narrator settings</a> · <a href="#book">Book settings</a> · <a href="#editor">Editing the text</a> ·
+<a href="#export">Export settings</a> · <a href="#resume">Stopping and resuming</a> · <a href="#models">Models and offline use</a> ·
+<a href="#performance">Speed and GPU memory</a></p>
+
+<a name="engines"></a>
+<h2>Engines</h2>
+
+<a name="omnivoice"></a>
+<h3>OmniVoice</h3>
+<p>A multilingual neural voice model (k2-fsa/OmniVoice) and the best choice for Hungarian in this app.
+It has no fixed speakers. You either <b>design</b> a voice from a few attributes or <b>clone</b> one from a short recording.</p>
+<ul>
+<li><b>Language</b>: the language of the book. The app offers Hungarian, English, German and Spanish.</li>
+<li><b>Voice source</b>: <i>Design a voice</i>, <i>Clone from sample</i> or a <i>Saved voice</i>. See <a href="#voices">Voices for audiobooks</a>.</li>
+<li><b>Voice design</b>: comma-separated attributes. OmniVoice understands only these:
+gender (<i>male</i>, <i>female</i>); age (<i>child</i>, <i>teenager</i>, <i>young adult</i>, <i>middle-aged</i>, <i>elderly</i>);
+pitch (<i>very low pitch</i>, <i>low pitch</i>, <i>moderate pitch</i>, <i>high pitch</i>, <i>very high pitch</i>);
+<i>whisper</i>; and English accents such as <i>british accent</i>.
+Words like "warm" or "cozy" are not understood: for a storytelling tone, clone a recording.</li>
+<li><b>Speed</b>: 0.7–1.3×. For storytelling, 0.9–0.95× often sounds more relaxed.</li>
+<li><b>Diffusion steps</b>: how many refinement passes each sentence gets.
+16 is about twice as fast as 32. 32 is the model's standard setting. 64 takes about twice as long as 32 and may sound slightly cleaner.</li>
+<li><b>Model override</b>: another OmniVoice checkpoint on Hugging Face. Leave empty for the default.</li>
+</ul>
+
+<a name="kokoro"></a>
+<h3>Kokoro</h3>
+<p>A small, fast model (hexgrad/Kokoro-82M) with very natural preset voices, best in English. It has no Hungarian.</p>
+<ul>
+<li><b>Speaker</b>: the first letter is the accent (<i>a</i> American, <i>b</i> British), the second is the gender (<i>f</i>, <i>m</i>). For example, <i>af_heart</i> is a warm American female voice.</li>
+<li><b>Language code</b>: how Kokoro reads the text. <i>a</i> American English, <i>b</i> British English,
+<i>e</i> Spanish, <i>f</i> French, <i>h</i> Hindi, <i>i</i> Italian, <i>p</i> Brazilian Portuguese,
+<i>j</i> Japanese and <i>z</i> Mandarin (these two need extra packages). Match it to the speaker's accent.</li>
+<li><b>Speed</b>: 0.7–1.3×.</li>
+</ul>
+
+<a name="xtts"></a>
+<h3>XTTS v2</h3>
+<p>Coqui's multilingual model with preset speakers. The app offers Hungarian, English, German and Spanish.
+Voice cloning with XTTS is not connected in this app yet. Check the model's license before commercial use.</p>
+<ul>
+<li><b>Speaker</b>: one of the built-in voices, such as <i>Ana Florence</i>.</li>
+<li><b>Model override</b>: another Coqui TTS model name.</li>
+</ul>
+
+<a name="supertonic"></a>
+<h3>Supertonic</h3>
+<p>A very fast on-device engine with built-in voices <i>M1</i>–<i>M5</i> and <i>F1</i>–<i>F5</i>.
+Which languages work depends on the installed Supertonic version.</p>
+
+<a name="parler"></a>
+<h3>Parler</h3>
+<p>An English model that takes a sentence describing the voice (<b>Delivery</b>), for example
+"A calm female narrator with a slow, warm voice." It is slow and its voice can drift between chunks.</p>
+
+<a name="hf"></a>
+<h3>MOSS · HF and F5 · HF</h3>
+<p>Experimental. These load a Hugging Face model through the transformers text-to-speech pipeline.
+Put the model id in <b>Model override</b>. F5 defaults to <i>sarpba/F5-TTS_hun</i>.
+They work only with models that support that pipeline.</p>
+
+<a name="voices"></a>
+<h2>Voices for audiobooks</h2>
+<p>A book is hours long, so the voice must be pleasant and must not change between chapters or sessions.</p>
+<h3>Design a voice (OmniVoice)</h3>
+<p>Each preview of a design draws a new random voice that matches the attributes.
+Preview a few times, and when one sounds right press <b>Save voice</b>. Without saving, the voice changes whenever a setting changes or the app restarts.</p>
+<h3>Clone from sample (OmniVoice)</h3>
+<p>The clone copies the recording's delivery: pace, warmth, microphone distance. For a cozy storytelling voice, use a recording that already sounds that way.</p>
+<ul>
+<li>5–15 seconds of one speaker, in the book's language, ending on a complete sentence.</li>
+<li>No music, echo or background noise. A quiet, furnished room and 20–30 cm from the microphone work well.</li>
+<li>Type the exact words in <b>Transcript</b>. If it is empty, Whisper transcribes the clip, and transcription mistakes reduce quality.</li>
+<li>Use only voices you may use: your own, someone who agreed, or public-domain recordings.</li>
+</ul>
+<h3>Saved voices</h3>
+<p>A saved voice is a short clip and its transcript, stored in your voice library (<i>Settings → Open voice library</i>).
+It sounds the same in every preview, every chapter and every session. Use it for any book you narrate with OmniVoice.</p>
+
+<a name="narrator"></a>
+<h2>Narrator settings</h2>
+<ul>
+<li><b>Preview voice</b>: narrates the preview text (up to 500 characters) with the current settings. The first preview loads the model, which can take a while.</li>
+<li><b>Save voice</b>: stores the voice of the last OmniVoice preview in the library.</li>
+</ul>
+
+<a name="book"></a>
+<h2>Book settings</h2>
+<ul>
+<li><b>Pages</b>: narrate a page range, or several ranges such as 3-8, 12. Non-PDF books use virtual pages of 1,800 characters.</li>
+<li><b>Chapters</b>: tick the chapters to narrate.</li>
+</ul>
+
+<a name="editor"></a>
+<h2>Editing the text</h2>
+<p>Text taken from PDFs and scans often has faults that a narrator reads aloud: words broken across lines,
+words glued together, page numbers. <b>Edit text</b> in the Book card opens the book's text, for the pages
+you applied. Your original file is never changed: the edited copy is saved by the app and narrated instead,
+with the book's title, author and cover. <b>Use original</b> goes back to the original text.</p>
+<ul>
+<li><b>Join hyphenated words</b>: legen-↵dává becomes legendává.</li>
+<li><b>Join broken lines</b>: lines wrapped inside a paragraph become one line. Empty lines still separate paragraphs.</li>
+<li><b>Separate glued words</b>: egyesekHarmadik becomes egyesek Harmadik. Names like McDonald are split too, so check the result.</li>
+<li><b>Remove page numbers</b>: drops lines that hold only a page number.</li>
+<li><b>Find and replace</b>: in every chapter, optionally with regular expressions. Use it for names the narrator says wrong: write them as they sound.</li>
+<li><b>Chapters</b>: rename, merge with the next, split at the text cursor, or delete.</li>
+<li><b>Use selection as preview text</b>: hear how a tricky passage will sound before you narrate the book.</li>
+<li><b>Undo</b>: steps back through fixes, replacements and chapter changes.</li>
+</ul>
+<p>Chapters you did not change are still reused when you continue an unfinished run.</p>
+
+<a name="export"></a>
+<h2>Export settings</h2>
+<table border="1" cellspacing="0" cellpadding="5">
+<tr><th>Format</th><th>Best for</th><th>Size per hour</th><th>Chapter marks</th><th>Cover</th></tr>
+<tr><td>WAV</td><td>Editing, archiving. Needs no ffmpeg.</td><td>~170 MB</td><td>no</td><td>no</td></tr>
+<tr><td>FLAC</td><td>Lossless with half the size</td><td>~90 MB</td><td>no</td><td>yes</td></tr>
+<tr><td>MP3</td><td>Plays everywhere</td><td>~58 MB at 128 kbps</td><td>yes</td><td>yes</td></tr>
+<tr><td>Opus</td><td>Smallest files at good quality</td><td>~22 MB at 48 kbps</td><td>yes</td><td>no</td></tr>
+<tr><td>M4B</td><td>Audiobook apps (Apple Books, most players)</td><td>~43 MB at 96 kbps</td><td>yes</td><td>yes</td></tr>
+</table>
+<p>Chapter marks go into the single audiobook file. The cover goes into every file of a format that can hold one. Sizes are for the narration's mono 24 kHz audio.</p>
+<ul>
+<li><b>Quality</b>: the bitrate of MP3, Opus and M4B. Speech needs much less than music:
+MP3 96–128 kbps, Opus 32–48 kbps and M4B 64–96 kbps sound clean. Higher values mostly make files bigger.</li>
+<li><b>Files</b>: one file per chapter, one audiobook file with chapter marks, or both. M4B is always one file.</li>
+<li><b>Chapter gap</b>: seconds of silence between chapters in the single audiobook file.</li>
+<li><b>Audiobook loudness</b>: evens out loudness to −18 LUFS with peaks at or below −3 dB, a common audiobook target.
+Every chapter then plays at the same volume. Needs ffmpeg.</li>
+<li><b>Subtitles</b>: an SRT or WebVTT file beside each audio file, with one caption per sentence,
+or per short phrase (split at commas too). The engine reports exactly when each chunk starts and ends;
+inside a chunk, sentence edges are placed on the narrator's pauses. They work for every engine and language,
+and also for chapters reused from an earlier run.</li>
+<li><b>Chunk</b>: the largest piece of text the engine reads at once. Pieces end at sentences where possible.
+"Allow up to 20% extra" lets a piece run longer to finish a sentence. If a piece does not fit in GPU memory,
+the app splits it smaller on its own and keeps the smaller size for the rest of the book.</li>
+<li><b>Title, Author, Narrator</b>: written into the audio files' tags. Title and author come from the book when it has them.</li>
+<li><b>Cover</b>: embedded in FLAC, MP3 and M4B files. EPUB books provide their own cover.</li>
+<li><b>Output folder</b>: each book gets a folder, and each run a dated subfolder inside it.</li>
+</ul>
+
+<a name="resume"></a>
+<h2>Stopping and resuming</h2>
+<p><b>Stop</b> ends the work at once. Finished chapters stay. When you press <i>Create audiobook</i> again with the
+same narrator settings, the app continues the unfinished run: finished chapters are reused, not narrated again.
+You may change the format, quality, files and tags before you continue. Changing the voice, speed or chunk settings starts a new run.</p>
+
+<a name="models"></a>
+<h2>Models and offline use</h2>
+<p><i>Settings → Models and offline use</i> lists the models each engine needs, whether they are on this computer,
+and how much space they take. <b>Download</b> fetches a model ahead of time; <b>Stop</b> in the main window ends a
+download, and <b>Continue</b> picks it up where it stopped. <b>Delete</b> frees the space; the model downloads again when needed.</p>
+<ul>
+<li><b>OmniVoice</b> is needed for every OmniVoice voice. The <b>Whisper transcriber</b> is optional: only cloning a recording without a typed transcript uses it.</li>
+<li><b>Kokoro and its voices</b> fetches the model and every voice in the Speaker list, so any of them works offline.</li>
+<li>XTTS and Supertonic fetch their own models on first use.</li>
+</ul>
+<p><b>Work offline</b> (also in the Settings menu) stops every contact with Hugging Face. Engines then load only downloaded
+models, so nothing waits on a slow or missing connection. It applies from the next narration.</p>
+
+<a name="performance"></a>
+<h2>Speed and GPU memory</h2>
+<ul>
+<li>The first use of an engine downloads its model. Later runs load it from disk.</li>
+<li>The model stays loaded between previews, so a second preview starts quickly. Switching engines frees the GPU.</li>
+<li>Most time goes into narration. Fewer diffusion steps (OmniVoice) are the biggest speed-up.</li>
+</ul>
+</body></html>

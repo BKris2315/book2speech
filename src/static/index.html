@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book2Speech · Audiobook studio</title>
+<link rel="icon" href="/static/book.svg">
+<link rel="stylesheet" href="/static/studio.css">
+<script defer src="/static/studio.js"></script>
+</head>
+<body>
+<header><nav>
+<strong><img src="/static/book.svg" width="38" height="38" alt="">Book2Speech</strong>
+<h1>Audiobook studio</h1>
+<img class="stripes" src="/static/stripes.svg" alt="">
+<button id="theme" type="button">Dark</button>
+</nav></header>
+<main>
+<form id="studio">
+<fieldset id="controls">
+<div class="column">
+<section><h2><span>01</span>Book</h2>
+<label id="drop">
+<input type="file" id="book" aria-label="Choose a book">
+<img class="art" src="/static/cassette.svg" alt="">
+<b id="fileName">Drop a book here</b>
+<span id="formats"></span><span class="browse">Browse files</span>
+</label>
+<div id="range" hidden>
+<small id="pageInfo"></small>
+<div class="row" id="bounds">
+<label>From page<input type="number" min="1" id="firstPage" value="1"></label>
+<label>To page<input type="number" min="1" id="lastPage" value="1"></label>
+</div>
+<label id="intervalField" hidden>Page intervals<input id="pages" placeholder="3-8, 12, 20-25"></label>
+<div class="line"><label class="check"><input type="checkbox" id="multiple">Multiple intervals</label>
+<button type="button" class="link" id="allPages">All pages</button>
+<button type="button" id="applyPages">Apply</button></div>
+</div>
+<div id="contents" hidden>
+<div class="line"><b id="stats"></b><button type="button" class="link" id="all">Select all</button></div>
+<div id="chapters"></div>
+</div>
+
+</section>
+<section>
+<h2><span>03</span>Export</h2>
+<div class="row"><label>Chapter format<select id="format"><option value="wav">WAV · Lossless</option><option value="mp3">MP3 · 192 kbps</option></select></label>
+<label>Chunk size<input id="size" type="number" value="450" min="80" max="2000" required></label></div>
+<label class="check"><input id="flexible" type="checkbox" checked>Allow up to 20% extra to finish a sentence</label>
+<small>Files are saved in the local output folder.</small>
+</section>
+</div>
+<section class="narration">
+<h2><span>02</span>Narrator</h2>
+<div class="row">
+<label>Speech engine<select id="engine">
+<option value="omnivoice">OmniVoice</option><option value="kokoro">Kokoro</option><option value="xtts">XTTS v2</option><option value="parler">Parler</option><option value="supertonic">Supertonic</option><option value="moss">MOSS · HF</option><option value="f5">F5 · HF</option>
+</select></label>
+<label data-for="omnivoice xtts supertonic">Language<select id="language"><option value="hu">Hungarian</option><option value="en">English</option><option value="es">Spanish</option><option value="de">German</option></select></label>
+<label data-for="kokoro">Language code<input id="code" value="a"></label>
+</div>
+<label data-for="kokoro xtts supertonic">Speaker<select id="voice"></select></label>
+<label data-for="parler">Style description<textarea id="style">A warm, expressive audiobook narrator with clear diction and gentle pauses.</textarea></label>
+<div data-for="omnivoice">
+<div class="row">
+<label>Voice source<select id="mode"><option value="design">Design a voice</option><option value="clone">Clone from sample</option></select></label>
+<label>Diffusion steps<select id="steps"><option value="32">32 · Standard</option><option value="16">16 · Fast</option></select></label>
+</div>
+<div id="reference" hidden>
+<label>Voice sample<input type="file" id="recording" accept=".wav,.flac,.mp3"></label>
+<small>Use 3–10 seconds of a single speaker you have permission to use.</small>
+<label>Transcript<textarea id="transcript" rows="2" placeholder="Exact words spoken in the clip"></textarea></label>
+<small>Leave blank to download Whisper for local transcription.</small>
+</div>
+<div id="design"><div class="row"><label>Voice<select id="gender"><option value="female">Female</option><option value="male">Male</option><option value="">Automatic</option></select></label>
+<label>Pitch<select id="pitch"><option value="moderate pitch">Moderate</option><option value="low pitch">Low</option><option value="high pitch">High</option><option value="very low pitch">Very low</option><option value="very high pitch">Very high</option></select></label></div>
+<label>Delivery<select id="delivery"><option value="">Natural</option><option value="whisper">Whisper</option></select></label>
+</div>
+</div>
+<label data-for="omnivoice kokoro supertonic">Reading speed <output id="rate">1.00×</output><input type="range" id="speed" min=".7" max="1.3" step=".05" value="1"></label>
+<details data-for="parler omnivoice moss f5 supertonic xtts" id="advanced"><summary>Model settings</summary><label>Model override<input id="model" placeholder="Use the engine default"></label></details>
+<div class="sample">
+<h2><span>▶</span>Voice preview</h2>
+<label><textarea aria-label="Voice preview text" id="sample" maxlength="500" rows="3"></textarea></label>
+<small data-for="omnivoice">Try adding [laughter] to the text for a vocal cue.</small>
+<button type="button" id="preview"><img src="/static/play.svg" alt=""> Preview voice</button>
+<audio id="clip" controls hidden></audio>
+</div>
+</section>
+</fieldset>
+<div class="actions"><div role="status" id="status">Open a book or preview a narrator.</div>
+<button id="stop" type="button" hidden>Stop</button>
+<button id="generate" disabled>Create audiobook</button></div>
+<progress id="progress" max="1" value="0" hidden></progress>
+</form>
+<section id="results" hidden><div class="line"><h2>Chapters</h2><div id="links"></div></div><div id="tracks"></div></section>
+</main></body></html>

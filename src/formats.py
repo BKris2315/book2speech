@@ -1,18 +1,16 @@
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 from bs4 import BeautifulSoup
-from docx import Document
-from ebooklib import ITEM_DOCUMENT, epub
-from pypdf import PdfReader
 
 from .chaptering import split_into_chapters
 from .models import BookDocument, Chapter
-from .selection import parse_index_spec
+from .selection import page_ranges
 
 # Try to import pure-Python MOBI support
 try:
@@ -22,7 +20,7 @@ except ImportError:
     _HAS_MOBI_LIBRARY = False
 
 # Base supported formats (always available)
-_BASE_EXTENSIONS = {".txt", ".docx", ".docsx", ".epub", ".pdf"}
+_BASE_EXTENSIONS = {".txt", ".md", ".html", ".htm", ".docx", ".docsx", ".epub", ".pdf"}
 
 # MOBI supported via pure Python mobi library
 _MOBI_EXTENSIONS = {".mobi"} if _HAS_MOBI_LIBRARY else set()
@@ -34,7 +32,7 @@ _HAS_CALIBRE = bool(shutil.which("ebook-convert"))
 SUPPORTED_EXTENSIONS = _BASE_EXTENSIONS.copy()
 SUPPORTED_EXTENSIONS.update(_MOBI_EXTENSIONS)
 if _HAS_CALIBRE:
-    SUPPORTED_EXTENSIONS.update({".azw", ".azw3"})
+    SUPPORTED_EXTENSIONS.update({".azw", ".azw3", ".fb2", ".rtf", ".odt", ".lit", ".pdb"})
     # Calibre is better for MOBI if available
     if ".mobi" not in SUPPORTED_EXTENSIONS:
         SUPPORTED_EXTENSIONS.add(".mobi")
@@ -65,181 +63,180 @@ def get_calibre_status() -> dict[str, bool | str]:
     }
 
 
-def load_book(path: Path, pdf_pages: str | None = None) -> BookDocument:
-    ext = path.suffix.lower()
-    available = ", ".join(sorted(SUPPORTED_EXTENSIONS))
-    if ext not in SUPPORTED_EXTENSIONS:
-        msg = f"Unsupported file extension: {ext}\nAvailable formats: {available}"
-        raise ValueError(msg)
+VIRTUAL_PAGE_CHARS = 1800
 
+
+def load_book(path: Path, pdf_pages: str | None = None, *,
+              chapter_pattern: re.Pattern | None = None) -> BookDocument:
+    ext = path.suffix.lower()
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported input {ext}. Available formats: {', '.join(sorted(SUPPORTED_EXTENSIONS))}")
+    if ext == ".pdf":
+        return _load_pdf(path, pdf_pages, chapter_pattern)
     if ext == ".txt":
-        book = _load_txt(path)
+        text = path.read_text(encoding="utf-8-sig")
+        book = _document(path, split_into_chapters(text, pattern=chapter_pattern))
+    elif ext in {".html", ".htm", ".md"}:
+        html = path.read_bytes()
+        if ext == ".md":
+            from markdown import markdown
+            html = markdown(html.decode("utf-8-sig"))
+        book = _document(path, _html_chapters(html))
     elif ext in {".docx", ".docsx"}:
         book = _load_docx(path)
     elif ext == ".epub":
         book = _load_epub(path)
-    elif ext == ".pdf":
-        return _load_pdf(path, page_spec=pdf_pages)
     elif ext == ".mobi" and _HAS_MOBI_LIBRARY:
         book = _load_mobi(path)
     else:
-        # .azw/.azw3/.mobi fallback through Calibre
         book = _load_via_calibre(path)
-
-    if pdf_pages and pdf_pages.strip():
-        book = _apply_virtual_page_selection(book, page_spec=pdf_pages)
-    return book
-
-
-def _apply_virtual_page_selection(
-    book: BookDocument,
-    page_spec: str,
-    chars_per_page: int = 1800,
-    pages_per_chunk: int = 25,
-) -> BookDocument:
-    """Apply page selection for non-PDF formats using virtual text pages."""
-    joined = "\n\n".join(ch.text for ch in book.chapters if ch.text.strip())
-    if not joined.strip():
-        raise ValueError("No readable text found after loading book.")
-
-    pages = [
-        joined[i : i + chars_per_page]
-        for i in range(0, len(joined), chars_per_page)
-    ]
-    if not pages:
-        raise ValueError("No virtual pages available for selection.")
-
-    selected_pages = parse_index_spec(page_spec, len(pages))
-    if not selected_pages:
-        raise ValueError("No valid pages selected.")
-
-    selected_text = "\n\n".join(pages[i - 1] for i in selected_pages if pages[i - 1].strip())
-    chapter_pairs = split_into_chapters(selected_text)
-
-    # Prefer chapter-based output when detectable.
-    if len(chapter_pairs) > 1:
-        chapters = [
-            Chapter(index=i + 1, title=title, text=content)
-            for i, (title, content) in enumerate(chapter_pairs)
-            if content.strip()
-        ]
-    else:
-        # Fallback: batch by page windows (default every 25 pages).
-        chapters = []
-        for i in range(0, len(selected_pages), pages_per_chunk):
-            batch = selected_pages[i : i + pages_per_chunk]
-            text = "\n\n".join(pages[p - 1] for p in batch if pages[p - 1].strip())
-            if not text.strip():
-                continue
-            start_page, end_page = batch[0], batch[-1]
-            title = (
-                f"Pages {start_page}-{end_page}"
-                if start_page != end_page
-                else f"Page {start_page}"
-            )
-            chapters.append(Chapter(index=len(chapters) + 1, title=title, text=text))
-
-    if not chapters:
-        raise ValueError("Selected pages did not contain enough readable text.")
-
-    return BookDocument(source_path=book.source_path, title=book.title, chapters=chapters)
+    if book.source_path != path:
+        book.source_path = path
+        book.title = _title_from_path(path)
+    if chapter_pattern is not None and ext != ".txt":
+        raise ValueError("Custom chapter patterns apply to TXT and PDF. Convert other formats to TXT first.")
+    return _apply_virtual_page_selection(book, pdf_pages)
 
 
 def _title_from_path(path: Path) -> str:
     return path.stem.replace("_", " ").strip().title()
 
 
-def _load_txt(path: Path) -> BookDocument:
-    text = path.read_text(encoding="utf-8", errors="ignore")
-    chapter_pairs = split_into_chapters(text)
-    chapters = [
-        Chapter(index=i + 1, title=title, text=content)
-        for i, (title, content) in enumerate(chapter_pairs)
-    ]
-    return BookDocument(source_path=path, title=_title_from_path(path), chapters=chapters)
+def _document(path, pairs):
+    chapters = [Chapter(i, title, body) for i, (title, body) in enumerate(pairs, 1)]
+    if not chapters:
+        raise ValueError("No readable text found. Scanned books may need OCR first.")
+    return BookDocument(path, _title_from_path(path), chapters)
+
+
+def _apply_virtual_page_selection(book, page_spec, chars_per_page=VIRTUAL_PAGE_CHARS):
+    # Measure chapter bodies in a shared coordinate system. Never concatenate
+    # separated ranges or inject a newline in the middle of a continuous span.
+    length = sum(len(ch.text) for ch in book.chapters) + 2 * (len(book.chapters) - 1)
+    total = (length + chars_per_page - 1) // chars_per_page
+    ranges = page_ranges(page_spec, total)
+    book.page_count = total
+    book.page_kind = "virtual"
+    if ranges == [(1, total)]:
+        return book
+    chapters = []
+    offset = 0
+    for ch in book.chapters:
+        for first, last in ranges:
+            start = max(0, (first - 1) * chars_per_page - offset)
+            end = min(len(ch.text), last * chars_per_page - offset)
+            if start >= end:
+                continue
+            excerpt = ch.text[start:end].strip()
+            if excerpt:
+                title = ch.title
+                if len(ranges) > 1:
+                    title += f" (pp. {first}–{last})" if first != last else f" (p. {first})"
+                chapters.append(Chapter(len(chapters) + 1, title, excerpt))
+        offset += len(ch.text) + 2
+    if not chapters:
+        raise ValueError("No readable text on the selected pages.")
+    book.chapters = chapters
+    return book
 
 
 def _load_docx(path: Path) -> BookDocument:
-    doc = Document(path)
-    chunks: list[tuple[str, str]] = []
-    current_title = "Chapter 1"
-    current_lines: list[str] = []
-    chapter_idx = 1
+    from docx import Document
 
-    for p in doc.paragraphs:
-        text = p.text.strip()
-        if not text:
-            continue
+    lines = []
+    document = Document(path)
+    for paragraph in document.paragraphs:
+        text = paragraph.text.strip()
+        if text:
+            heading = (paragraph.style.name or "").lower().startswith(("heading", "címsor"))
+            lines.append(("# " if heading else "") + text)
+    book = _document(path, split_into_chapters("\n\n".join(lines)))
+    book.author = (document.core_properties.author or "").strip()
+    return book
 
-        style_name = (p.style.name or "").lower()
-        is_heading = style_name.startswith("heading")
 
-        if is_heading and current_lines:
-            chunks.append((current_title, "\n".join(current_lines).strip()))
-            chapter_idx += 1
-            current_title = text
-            current_lines = []
-            continue
-
-        if is_heading and not current_lines:
-            current_title = text
-            continue
-
-        current_lines.append(text)
-
-    if current_lines:
-        chunks.append((current_title, "\n".join(current_lines).strip()))
-
-    chapters = [
-        Chapter(index=i + 1, title=title, text=content)
-        for i, (title, content) in enumerate(chunks)
-        if content
-    ]
-
-    return BookDocument(source_path=path, title=_title_from_path(path), chapters=chapters)
+def _html_chapters(html, fallback="Chapter 1"):
+    if isinstance(html, bytes):
+        try:
+            html = html.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            pass  # Let BeautifulSoup detect legacy HTML encodings.
+    soup = BeautifulSoup(html, "html.parser")
+    for bad in soup(["script", "style", "nav", "footer", "head"]):
+        bad.decompose()
+    body = soup.body or soup
+    for br in body.find_all("br"):
+        br.replace_with("\n")
+    for tag in body.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "div", "section", "tr"]):
+        tag.insert_before("\n")
+        tag.insert_after("\n")
+        if tag.name.startswith("h"):
+            tag.insert(0, "# ")
+    text = body.get_text().strip()
+    if not text:
+        return []
+    pairs = split_into_chapters(text)
+    if len(pairs) == 1 and pairs[0][1] == text:
+        return [(fallback, text)]
+    return pairs
 
 
 def _load_epub(path: Path) -> BookDocument:
+    from ebooklib import ITEM_DOCUMENT, epub
+
     book = epub.read_epub(str(path))
-    chapters: list[Chapter] = []
-
-    idx = 1
-    for item in book.get_items_of_type(ITEM_DOCUMENT):
-        html = item.get_content()
-        soup = BeautifulSoup(html, "html.parser")
-
-        for bad in soup(["script", "style", "nav", "footer"]):
-            bad.decompose()
-
-        title_tag = soup.find(["h1", "h2", "title"])
-        title = title_tag.get_text(" ", strip=True) if title_tag else f"Chapter {idx}"
-        text = soup.get_text("\n", strip=True)
-
-        if len(text.strip()) < 60:
-            continue
-
-        chapters.append(Chapter(index=idx, title=title, text=text))
-        idx += 1
-
-    if not chapters:
-        raise ValueError("No readable chapter content found in EPUB.")
-
-    return BookDocument(source_path=path, title=_title_from_path(path), chapters=chapters)
+    items = (book.get_item_with_id(key) for key, _ in book.spine) if book.spine else book.get_items_of_type(ITEM_DOCUMENT)
+    pairs = []
+    for item in items:
+        if item is not None and item.get_type() == ITEM_DOCUMENT:
+            pairs.extend(_html_chapters(item.get_content(), f"Chapter {len(pairs) + 1}"))
+    document = _document(path, pairs)
+    document.title = _epub_text(book, "title") or document.title
+    document.author = _epub_text(book, "creator")
+    document.cover = _epub_cover(book)
+    return document
 
 
-def _load_pdf(path: Path, page_spec: str | None = None) -> BookDocument:
+def _epub_text(book, name):
+    values = book.get_metadata("DC", name)
+    return values[0][0].strip() if values and values[0][0] else ""
+
+
+def _epub_cover(book):
+    from ebooklib import ITEM_COVER, ITEM_IMAGE
+
+    item = next(iter(book.get_items_of_type(ITEM_COVER)), None)
+    if item is None:  # EPUB 2: <meta name="cover" content="image-id"/>, filed as "cover" or as "meta".
+        for entries in (book.metadata or {}).values():
+            for key, values in entries.items():
+                for _, attributes in values:
+                    if key == "cover" or (attributes or {}).get("name") == "cover":
+                        item = item or book.get_item_with_id((attributes or {}).get("content", ""))
+    if item is None:
+        item = next((image for image in book.get_items_of_type(ITEM_IMAGE)
+                     if "cover" in image.get_name().lower()), None)
+    return item.get_content() if item is not None else None
+
+
+def _load_pdf(path: Path, page_spec=None, chapter_pattern=None) -> BookDocument:
+    from pypdf import PdfReader
+
     reader = PdfReader(str(path))
-    selected_pages = parse_index_spec(page_spec, len(reader.pages))
-    if not selected_pages:
-        raise ValueError("No valid PDF pages selected.")
-
-    all_text = "\n\n".join((reader.pages[i - 1].extract_text() or "") for i in selected_pages)
-    chapter_pairs = split_into_chapters(all_text)
-    chapters = [
-        Chapter(index=i + 1, title=title, text=content)
-        for i, (title, content) in enumerate(chapter_pairs)
-    ]
-    return BookDocument(source_path=path, title=_title_from_path(path), chapters=chapters)
+    total = len(reader.pages)
+    pairs = []
+    ranges = page_ranges(page_spec, total)
+    for first, last in ranges:
+        text = "\n\n".join(reader.pages[i].extract_text() or "" for i in range(first - 1, last))
+        sections = split_into_chapters(text, pattern=chapter_pattern)
+        if len(sections) == 1 and sections[0][1] == text.strip() and page_spec:
+            title = f"Pages {first}–{last}" if first != last else f"Page {first}"
+            sections = [(title, text.strip())]
+        pairs.extend(sections)
+    book = _document(path, pairs)
+    book.page_count = total
+    book.page_kind = "PDF"
+    book.author = str((reader.metadata or {}).get("/Author") or "").strip()
+    return book
 
 
 def _load_mobi(path: Path) -> BookDocument:

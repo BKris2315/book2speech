@@ -10,3 +10,9 @@ output/
 F5-TTS_hun
 F5-TTS_hun/*
 output*
+*.egg-info/
+build/
+dist/
+.hf-cache/
+finetune_hu/vendor/
+finetune_hu/work/
