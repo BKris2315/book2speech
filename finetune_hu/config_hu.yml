@@ -1,0 +1,115 @@
+# Kokoro-82M Hungarian fine-tune: StyleTTS2 config (kikiri-tts recipe).
+#
+# Do not pass this file to train_first.py directly: train.py fills in the
+# {work} / {data} paths, applies --set overrides and writes work/config.yml.
+# Relative paths (Utils/...) are relative to vendor/kikiri-tts/StyleTTS2, which
+# is the directory the training scripts run in.
+#
+# The training scripts read these keys from the TOP LEVEL; anything placed
+# only under a nested "training:" block is silently ignored.
+
+batch_size: 4          # 4 fits ~12-16 GB in stage 1; stage 2 (WavLM) may need 2 on 16 GB
+max_len: 200           # mel frames per training crop (200 x 12.5 ms = 2.5 s)
+epochs_1st: 10
+epochs_2nd: 10
+save_freq: 1           # stage 2 tends to overfit after a few epochs: keep every epoch
+log_interval: 10
+pretrained_model: "{work}/kokoro_base.pth"
+first_stage_path: "first_stage.pth"   # relative to log_dir
+load_only_params: true
+second_stage_load_pretrained: false   # stage 2 starts from first_stage.pth
+
+log_dir: "{work}/logs"
+
+data_params:
+  train_data: "{data}/train_list.txt"
+  val_data: "{data}/val_list.txt"
+  root_path: "{data}/wavs"
+  OOD_data: "{data}/OOD_texts.txt"
+  min_length: 50       # must match prepare_data.py --ood-min-length
+  num_workers: 4
+
+preprocess_params:
+  sr: 24000
+  spect_params:
+    n_fft: 2048
+    win_length: 1200
+    hop_length: 300
+
+# Must match Kokoro-82M exactly, or the pretrained weights do not load.
+model_params:
+  dim_in: 64
+  n_token: 178
+  hidden_dim: 512
+  style_dim: 128
+  max_dur: 50
+  multispeaker: false  # only affects the diffusion model, which Kokoro does not use
+  n_mels: 80
+  dropout: 0.2
+  n_layer: 3
+  text_encoder_kernel_size: 5
+
+  decoder:
+    type: istftnet
+    upsample_rates: [10, 6]
+    upsample_kernel_sizes: [20, 12]
+    upsample_initial_channel: 512
+    resblock_kernel_sizes: [3, 7, 11]
+    resblock_dilation_sizes: [[1, 3, 5], [1, 3, 5], [1, 3, 5]]
+    gen_istft_n_fft: 20
+    gen_istft_hop_size: 5
+
+  diffusion:           # built but never trained (diff_epoch: 999)
+    embedding_mask_proba: 0.1
+    transformer:
+      num_layers: 3
+      num_heads: 8
+      head_features: 64
+      multiplier: 2
+    dist:
+      sigma_data: 0.2
+      estimate_sigma_data: true
+      mean: -3.0
+      std: 1.0
+
+  slm:
+    model: "microsoft/wavlm-base-plus"
+    sr: 16000
+    hidden: 768
+    nlayers: 13
+    initial_channel: 64
+
+loss_params:
+  lambda_mel: 5.0
+  lambda_gen: 1.0
+  lambda_slm: 1.0
+  lambda_mono: 1.0
+  lambda_s2s: 1.0
+  lambda_F0: 1.0
+  lambda_norm: 1.0
+  lambda_dur: 1.0
+  lambda_ce: 20.0
+  lambda_sty: 0.0
+  lambda_diff: 0.0
+  TMA_epoch: 0         # fine-tuning: align from the first epoch
+  diff_epoch: 999      # diffusion off (Kokoro has none)
+  joint_epoch: 3       # stage 2: GAN + SLM losses start here; 999 makes the style encoder collapse
+
+optimizer_params:
+  lr: 0.0001
+  bert_lr: 0.00001
+  ft_lr: 0.0001
+
+slmadv_params:
+  min_len: 100
+  max_len: 500
+  batch_percentage: 0.5
+  iter: 10
+  thresh: 5
+  scale: 0.01
+  sig: 1.5
+
+F0_path: "Utils/JDC/bst.t7"
+ASR_config: "Utils/ASR/config.yml"
+ASR_path: "Utils/ASR/epoch_00080.pth"
+PLBERT_dir: "Utils/PLBERT/"

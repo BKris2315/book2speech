@@ -1,0 +1,23 @@
+# Install torch + torchaudio first, matching the server's CUDA version:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu1XX
+accelerate
+transformers
+huggingface_hub
+munch
+einops
+einops-exts
+librosa
+soundfile
+pyarrow
+pandas
+pyyaml
+tensorboard
+matplotlib
+nltk
+pydub
+Cython
+numpy
+kokoro>=0.9.4
+misaki>=0.9.4
+phonemizer
+espeakng-loader

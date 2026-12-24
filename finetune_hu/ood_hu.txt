@@ -1,0 +1,40 @@
+# Out-of-domain Hungarian sentences for the SLM adversarial loss.
+# One sentence per line; lines starting with # are ignored. Each needs at least
+# 50 phoneme characters after G2P, so keep them medium-to-long. More and more
+# varied sentences are better: add news, dialogue, questions, numbers.
+A reggeli vonat ma húsz percet késett, ezért mindenki futva érkezett a munkahelyére.
+Holnap délután esni fog az eső, úgyhogy ne felejtsd el magaddal vinni az esernyőt!
+Meg tudnád mondani, merre találom a legközelebbi gyógyszertárat vagy postát?
+A gyerekek vidáman játszottak a kertben, és hangosan nevettek a kiskutya mókáin.
+A kutatók egy teljesen új módszert fejlesztettek ki a víz tisztítására.
+A könyvtár hétfőtől péntekig reggel nyolctól este hat óráig tart nyitva.
+Elnézést a késésért, a forgalom ma reggel különösen rossz volt a hídon.
+Az új autópálya-szakaszt várhatóan jövő ősszel adják át a forgalomnak.
+Hallottad már élőben a filharmonikusokat a felújított hangversenyteremben?
+Az orvos azt tanácsolta, hogy naponta legalább fél órát sétáljak a friss levegőn.
+Ősszel a fák levelei sárgára és vörösre változnak, majd lassan lehullanak.
+A nagymamám mindig azt mondta, hogy a türelem rózsát terem, és igaza volt.
+Ez a feladat különös gondosságot és figyelmet igényel, ne siess vele!
+A Balaton nyáron tele van turistákkal, télen viszont csendes és nyugodt.
+Kérem, zárja be maga mögött az ajtót, amikor elhagyja az épületet.
+A vállalat az elmúlt negyedévben rekordnyereséget ért el a külföldi piacokon.
+Szeretnék egy asztalt foglalni négy főre szombat estére, ha lehetséges.
+Tegnap este sokáig beszélgettünk a régi barátainkkal a teraszon.
+Az öreg halász minden hajnalban kievezett a tóra, és csak délben tért haza.
+Vajon miért nem válaszolt még senki a levelemre, amit múlt héten küldtem?
+A szőlőhegyen ősszel szüretelnek, és az egész falu összegyűlik a munkára.
+Gyönyörű napsütéses idő volt, ezért úgy döntöttünk, hogy kirándulni megyünk.
+A tűzoltók percek alatt a helyszínre értek, és gyorsan eloltották a lángokat.
+Kétezer-huszonnégy tavaszán nyitották meg az új múzeumot a belvárosban.
+Nem hiszem el, hogy ilyen gyorsan eltelt ez az év, mintha tegnap lett volna január!
+A lány kinézett az ablakon, és megpillantotta a havas hegycsúcsokat a távolban.
+Az ügyfélszolgálat munkatársa udvariasan elmagyarázta, mit kell tennem.
+A diákok izgatottan várták a vizsgaeredményeket a folyosón állva.
+Ha időben elindulunk, még naplemente előtt felérhetünk a kilátóhoz.
+A csapat az utolsó percben szerzett góllal megnyerte a bajnoki döntőt.
+Fél kiló kenyeret, egy liter tejet és tíz tojást kérnék szépen.
+A tudomány fejlődése az elmúlt száz évben teljesen megváltoztatta az életünket.
+Ünnepélyes keretek között adták át a díjakat a legjobb fiatal kutatóknak.
+A kisfiú félénken odalépett az idegenhez, és megkérdezte, hogy hívják.
+Az ügyész szerint a bizonyítékok egyértelműen a vádlott bűnösségét igazolják.
+Esténként a nappaliban ülünk, teát iszunk, és felolvasunk egymásnak.
