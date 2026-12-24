@@ -14,6 +14,7 @@ Book2Speech already uses: no forked inference code.
 | `ood_hu.txt` | Out-of-domain Hungarian sentences for the SLM loss |
 | `config_hu.yml` | StyleTTS2 training config (template: `train.py` fills in the paths) |
 | `train.py` | `weights`, `check`, `stage1`, `stage2`, `smoke` |
+| `hu_launch.py` | Runs the StyleTTS2 scripts with Hungarian TensorBoard previews and a batch-size-1 fix, without editing `vendor/` |
 | `export.py` | Checkpoint → `kokoro_hu.pth` + voicepack + test sentences, verified against stock `kokoro` |
 
 `vendor/` and `work/` are git-ignored.
@@ -37,8 +38,10 @@ python prepare_data.py css10 --out work/data
 python train.py weights
 python train.py check
 
-# 3. Optional but recommended: a 2-minute smoke run on the real machine
-python train.py smoke --set batch_size=2
+# 3. Recommended: a short smoke run on the real machine (minutes on a big GPU).
+#    It runs on whatever is in work/data, so point it at a tiny copy:
+python prepare_data.py css10 --out work/tiny --shards 6 --max-clips 24
+python train.py smoke --data work/tiny
 
 # 4. Train
 python train.py stage1                       # -> work/logs/first_stage.pth
@@ -60,9 +63,12 @@ To change config values without editing files, use `--set`, for example
   runs WavLM for the SLM loss: use `--set batch_size=2` on 16 GB.
 - Reported times for a 10–20 h dataset: stage 1 takes about 2–4 h on an A100. A 16 GB
   consumer card needs about a day for both stages.
-- Each saved epoch is a full checkpoint with optimizer state, about 1.8 GB (see
-  "Smoke test" below). With `save_freq: 1` and 10 + 10 epochs that is ~40 GB.
-  Set `--set save_freq=2` or delete old stage 1 epochs if the disk is small.
+- Measured checkpoint sizes: stage 1 epochs and `first_stage.pth` are 1.7 GB
+  each, stage 2 epochs 1.0 GB, the exported `kokoro_hu.pth` 312 MB. With
+  `save_freq: 1` and 10 + 10 epochs that is about 30 GB. Use `--set save_freq=2`,
+  or delete stage 1 `epoch_1st_*.pth` files once `first_stage.pth` exists.
+- A 6 GB card is not enough: stage 1 only runs at `batch_size=1`, and stage 2
+  runs out of memory once the GAN/SLM losses start.
 
 ### What healthy training looks like
 
@@ -108,13 +114,10 @@ a male voice only after speaker clustering, and would still sound band-limited.
 
 ## Smoke test
 
-`python train.py smoke` runs the whole chain on whatever is in `work/data` with
-tiny settings (batch 2, 1 + 2 epochs, `joint_epoch: 1` so both halves of stage
-2 run), then exports. Build a tiny dataset for it with:
-
-```bash
-python prepare_data.py css10 --out work/data --shards 6 --max-clips 24
-```
+`python train.py smoke --data work/tiny` runs the whole chain with tiny
+settings (batch 2, 1 + 2 epochs, `joint_epoch: 1` so both halves of stage 2
+run), writes everything under `work/smoke`, then exports. Delete `work/smoke`
+afterwards: it holds about 4 GB of checkpoints.
 
 The output audio of a smoke run is noise-level quality by design; the point is
 that every step runs and produces files of the right shape.

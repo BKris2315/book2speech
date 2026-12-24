@@ -55,7 +55,8 @@ def process_audio(wave: np.ndarray, sr: int, target_db: float, top_db: float) ->
         wave = wave.mean(axis=1)
     wave = wave.astype(np.float32)
     if sr != SR:
-        wave = librosa.resample(wave, orig_sr=sr, target_sr=SR, res_type="soxr_hq")
+        n = round(len(wave) * SR / sr)  # librosa can round up by one sample
+        wave = librosa.resample(wave, orig_sr=sr, target_sr=SR, res_type="soxr_hq")[:n]
     wave, _ = librosa.effects.trim(wave, top_db=top_db, frame_length=1024, hop_length=256)
     # Loudness: scale so the RMS of the voiced part hits target_db, then cap peaks.
     frames = librosa.util.frame(np.pad(wave, 512), frame_length=1024, hop_length=256)

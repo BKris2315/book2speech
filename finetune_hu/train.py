@@ -161,12 +161,35 @@ def cmd_check(config: Path) -> None:
     print("Check passed: all Kokoro weights load into the training model.")
 
 
+def prefetch(config: Path) -> None:
+    """Download every Hub file the training scripts load, once, before training.
+
+    Training then runs with HF_HUB_OFFLINE=1. Without that, each start asks the
+    Hub about WavLM etc.; on a network where those requests hang (seen with a
+    broken IPv6 route) every stage waited ~18 minutes before its first step.
+    """
+    from huggingface_hub import snapshot_download
+
+    wavlm = yaml.safe_load(config.read_text(encoding="utf-8"))["model_params"]["slm"]["model"]
+    torch_files = {"allow_patterns": ["*.json", "*.safetensors", "pytorch_model.bin"]}
+    for repo, kwargs in ((wavlm, torch_files), (KOKORO_REPO, {"allow_patterns": ["config.json"]})):
+        try:
+            snapshot_download(repo, local_files_only=True, **kwargs)
+        except Exception:
+            print(f"Downloading {repo} ...", flush=True)
+            snapshot_download(repo, **kwargs)
+
+
 def run_stage(script: str, config: Path, gpus: int) -> None:
+    prefetch(config)
     cmd = [sys.executable, "-m", "accelerate.commands.launch", "--num_processes", str(gpus),
            "--num_machines", "1", "--mixed_precision", "no", "--dynamo_backend", "no",
            str(HERE / "hu_launch.py"), script, "--config_path", str(config)]
     print("+", " ".join(cmd), f"(cwd {STYLETTS2})", flush=True)
-    subprocess.run(cmd, cwd=STYLETTS2, check=True)
+    env = {**os.environ,
+           "PYTHONUNBUFFERED": "1",  # stream losses into logs / tee as they happen
+           "HF_HUB_OFFLINE": "1"}    # everything was fetched by prefetch()
+    subprocess.run(cmd, cwd=STYLETTS2, check=True, env=env)
 
 
 def latest(log_dir: Path, pattern: str) -> Path:

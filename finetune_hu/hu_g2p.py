@@ -9,7 +9,7 @@ import json
 import re
 from functools import lru_cache
 
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
 KOKORO_REPO = "hexgrad/Kokoro-82M"
 MAX_TOKENS = 510  # Kokoro / PL-BERT limit (512 minus the two pad tokens)
@@ -35,7 +35,12 @@ FIXUPS: dict[str, str] = {}
 
 @lru_cache(maxsize=1)
 def vocab() -> dict[str, int]:
-    with open(hf_hub_download(KOKORO_REPO, "config.json"), encoding="utf-8") as f:
+    # Cached copy first: this runs inside every training process, and a hanging
+    # Hub request would stall training before the first step.
+    path = try_to_load_from_cache(KOKORO_REPO, "config.json")
+    if not isinstance(path, str):
+        path = hf_hub_download(KOKORO_REPO, "config.json")
+    with open(path, encoding="utf-8") as f:
         return json.load(f)["vocab"]
 
 
