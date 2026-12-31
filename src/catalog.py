@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
 import shutil
 
-from .tts_engines import KOKORO_VOICES
+from .tts_engines import KOKORO_VOICES, ZONOS_MODULE, has_module
 from .zonos import CODEC, CODEC_FILES, FILES, MODEL as ZONOS
 
 
@@ -34,9 +33,9 @@ CATALOG = (
     Model("kokoro", "Kokoro and its voices", "Kokoro", "hexgrad/Kokoro-82M", "kokoro", "kokoro",
           files=("config.json", "kokoro-v1_0.pth", *(f"voices/{v['id']}.pt" for v in KOKORO_VOICES)),
           note="The model and every voice in the Speaker list."),
-    Model("zonos", "ZONOS3-Mini and its voices", "ZONOS", ZONOS, "zyphra_textnorm", "zonos", files=FILES,
+    Model("zonos", "ZONOS3-Mini and its voices", "ZONOS", ZONOS, ZONOS_MODULE, "zonos", files=FILES,
           note="Needs the codec below as well."),
-    Model("zonos_codec", "ZONOS audio codec", "ZONOS", CODEC, "zyphra_textnorm", "zonos", files=CODEC_FILES,
+    Model("zonos_codec", "ZONOS audio codec", "ZONOS", CODEC, ZONOS_MODULE, "zonos", files=CODEC_FILES,
           note="Turns ZONOS output into sound and reads recordings to clone."),
     Model("parler", "Parler mini", "Parler", "parler-tts/parler-tts-mini-v1", "parler_tts", "parler",
           note="The default Parler model."),
@@ -46,7 +45,7 @@ SELF_MANAGED = {"XTTS v2": ("TTS", "xtts"), "Supertonic": ("supertonic", "supert
 
 
 def installed(package: str) -> bool:
-    return find_spec(package) is not None
+    return has_module(package)
 
 
 def hub_cache() -> Path:

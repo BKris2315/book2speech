@@ -4,10 +4,13 @@ from abc import ABC, abstractmethod
 import ast
 from importlib.util import find_spec
 import logging
+from pathlib import Path
 import re
 from typing import Any
 
 import numpy as np
+
+from .hungarian import spoken_numbers
 
 KOKORO_VOICES: list[dict[str, str]] = [
     {"id": "af_heart", "gender": "female", "age": "adult", "notes": "warm expressive"},
@@ -24,6 +27,8 @@ KOKORO_VOICES: list[dict[str, str]] = [
 ]
 
 # Voices from the ZONOS3-Mini repository, narrators first. Each can read any language.
+# Older Transformers releases lack it.
+ZONOS_MODULE = "transformers.models.zonos3_mini"
 ZONOS_VOICES: list[dict[str, str]] = [
     {"id": "Rupert", "gender": "male", "age": "adult", "notes": "British"},
     {"id": "Imogen", "gender": "female", "age": "adult", "notes": "British"},
@@ -364,6 +369,8 @@ class SupertronicEngine(BaseTTSEngine):
         if self._impl is None:
             return np.array([], dtype=np.float32), 44100
 
+        if self.language == "hu":
+            text = spoken_numbers(text)
         prepared_text = _normalize_text_for_supertonic(text)
 
         try:
@@ -437,12 +444,20 @@ def _configure_xtts_runtime_logging() -> None:
     logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
 
 
+def has_module(name: str) -> bool:
+    """Whether a module is installed, without importing the packages around it."""
+    package, *inner = name.split(".")
+    spec = find_spec(package)
+    return spec is not None and (not inner or any(
+        Path(folder, *inner).is_dir() for folder in spec.submodule_search_locations or ()))
+
+
 def studio_engine() -> str:
     """Choose an installed backend without importing its model stack."""
     for module, name in (("omnivoice", "omnivoice"), ("kokoro", "kokoro"),
-                         ("TTS", "xtts"), ("supertonic", "supertonic"), ("zyphra_textnorm", "zonos"),
+                         ("TTS", "xtts"), ("supertonic", "supertonic"), (ZONOS_MODULE, "zonos"),
                          ("parler_tts", "parler")):
-        if find_spec(module) is not None:
+        if has_module(module):
             return name
     return "omnivoice"
 
@@ -554,6 +569,12 @@ def _build_engine(
         from .omni import OmniVoiceEngine
         return OmniVoiceEngine(model_name, style_prompt, language, speed, steps, device, reference)
     if normalized == "zonos":
+        if (model_name or "").startswith(("http://", "https://")):
+            from .zonos_server import ZonosServerEngine
+            return ZonosServerEngine(model_name, voice, style_prompt, language, speed, reference)
+        if style_prompt.strip():
+            raise ValueError("Voice controls need Zyphra's ZONOS server. Enter its address as the model, "
+                             "such as http://127.0.0.1:1919, or clear the controls.")
         from .zonos import ZonosEngine
         return ZonosEngine(model_name, voice, language, speed, device, reference)
     if normalized == "parler":

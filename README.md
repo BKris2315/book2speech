@@ -92,13 +92,37 @@ Install the extra you need, for example `python -m pip install -e ".[kokoro]"`. 
 | kokoro | kokoro | Speaker ID and language code, e.g. `--voice af_heart --lang-code a` |
 | xtts | xtts | Speaker and language, e.g. `--voice "Ana Florence" --language hu` |
 | parler | parler | Free-form description via `--style` |
-| zonos | zonos | Speaker or cloning, language and speed, e.g. `--voice Rupert --language hu` or `--ref-audio narrator.wav` |
+| zonos | zonos | Speaker or cloning, language, speed and, with a server, voice controls, e.g. `--voice Rupert --language hu` or `--ref-audio narrator.wav` |
 | supertonic | supertonic | Speaker, speed and language (31 with Supertonic 3), e.g. `--voice M1 --language hu` |
 | hf | moss, f5 | Experimental Transformers pipeline adapters. Supply a compatible model with `--model`. Native MOSS and F5 checkpoints may require separate runtimes. |
 
-[ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) reads Hungarian at 44.1 kHz and peaked at 2.8 GB of GPU memory in our test. Its weights are Apache 2.0. It works with saved voices and needs no transcript. It is not in a Transformers release yet, so the `zonos` extra installs a pinned commit that also works with OmniVoice. The first use downloads about 7.5 GB, most of it the audio codec, and cloning a new recording takes about 15 seconds on the CPU. [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) runs on the CPU and has built-in voices only.
+[ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) reads Hungarian at 44.1 kHz and peaked at 2.8 GB of GPU memory in our test. Its weights are Apache 2.0. It works with saved voices and needs no transcript. It is not in a Transformers release yet, so the `zonos` extra installs the current development version from GitHub, which also works with OmniVoice. To update it later, run `python -m pip install --upgrade --force-reinstall --no-deps git+https://github.com/huggingface/transformers`. The first use downloads about 7.5 GB, most of it the audio codec, and cloning a new recording takes about 15 seconds on the CPU. [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) runs on the CPU and has built-in voices only.
 
-Both can misread digits in Hungarian, especially years. Write numbers out in the book text for a clean result.
+Both read Hungarian numbers, dates and percentages as words: `1956-ban` becomes *ezerkilencszázötvenhatban*. Plain Roman numerals and codes such as `A/4-es` can still go wrong.
+
+### ZONOS server
+
+[Zyphra's own server](https://github.com/Zyphra/ZONOS3-Mini) runs the same model with more features: voice controls, and a guard against skipped or repeated words in the languages you start it with. Pass its address as the model:
+
+```bash
+book2speech book.pdf --engine zonos --model http://127.0.0.1:1919 --language hu \
+  --ref-audio narrator.wav --style "raspy=3, deep=2, calm=3"
+```
+
+In the studios, enter the address in **Model override** and the controls in **Voice controls**. Everything also works without controls. To build the C++ server you need CMake, a C++ compiler, [Rust](https://rustup.rs) and, for an NVIDIA card, the CUDA toolkit:
+
+```bash
+git clone https://github.com/Zyphra/ZONOS3-Mini && cd ZONOS3-Mini
+git submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
+cd servers/ggml
+cmake -B build -DGGML_CUDA=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build -j   # drop GGML_CUDA for the CPU
+hf download Zyphra/ZONOS3-Mini --include "gguf/*" --exclude "gguf/*edit*" --local-dir .
+H=../../assets/laci_heads
+./build/zonos3-server gguf/backbone-ptq.gguf --port 1919 --tts-default-voices-dir ../../assets/default_voices \
+  --laci-heads hu=$H/zonos3_mini_heads_hu.json --laci-heads en_us=$H/zonos3_mini_heads.json
+```
+
+If the server needs a token, set `ZONOS3_ACCESS_TOKEN` for Book2Speech too. We tested the CPU build; the CUDA build is untested here.
 
 ```bash
 book2speech --list-models

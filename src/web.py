@@ -113,7 +113,7 @@ def uploaded_reference(settings, sample, ref_text):
         if ref_text:
             raise ValueError("A transcript requires a recording.")
         return None
-    if settings.engine_name not in CLONING or settings.style_prompt.strip():
+    if settings.engine_name not in CLONING or (settings.style_prompt.strip() and settings.engine_name != "zonos"):
         raise ValueError("Select OmniVoice or ZONOS and disable voice design when using a sample.")
     return VoiceReference.read(sample.file, ref_text)
 

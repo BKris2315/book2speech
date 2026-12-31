@@ -56,7 +56,7 @@ function settings() {
   const style = ['gender','pitch','delivery'].map(id => $(id).value).filter(Boolean).join(', ');
   return {
     engine_name:engine, language:multilingual.includes(engine) ? $('language').value : 'en',
-    style_prompt:cloning() ? '' : engine==='omnivoice' ? style : engine==='parler' ? $('style').value : '',
+    style_prompt:engine==='zonos' ? $('controls').value : cloning() ? '' : engine==='omnivoice' ? style : engine==='parler' ? $('style').value : '',
     voice:cloning() ? '' : $('voice').value, speed:+$('speed').value, steps:+$('steps').value,
     model_name:$('model').value.trim() || null, lang_code:$('code').value,
     flexible_chunks:$('flexible').checked, max_chunk_chars:+$('size').value, output_format:$('format').value,

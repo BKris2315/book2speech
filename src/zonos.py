@@ -3,6 +3,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from .hungarian import spoken_numbers
 from .reference import VoiceReference
 from .tts_engines import BaseTTSEngine, ZONOS_VOICES, cached_snapshot, engine_import_error
 
@@ -93,6 +94,8 @@ class ZonosEngine(BaseTTSEngine):
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         import torch
 
+        if self.language == "hu":
+            text = spoken_numbers(text)
         options = dict(language=self.language, speaker_audio_codes=[self.codes])
         if self.rate:
             options["condition_values"] = {"speaking_rate": self.rate}

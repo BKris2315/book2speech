@@ -78,6 +78,8 @@
 <label>Delivery<select id="delivery"><option value="">Natural</option><option value="whisper">Whisper</option></select></label>
 </div>
 </div>
+<label data-for="zonos">Voice controls<input id="controls" placeholder="raspy=3, deep=2, calm=3"></label>
+<small data-for="zonos">Optional. Needs a ZONOS server: enter its address under Model settings, Model override.</small>
 <label data-for="omnivoice kokoro zonos supertonic">Reading speed <output id="rate">1.00×</output><input type="range" id="speed" min=".7" max="1.3" step=".05" value="1"></label>
 <details data-for="parler omnivoice moss f5 zonos supertonic xtts" id="advanced"><summary>Model settings</summary><label>Model override<input id="model" placeholder="Use the engine default"></label></details>
 <div class="sample">

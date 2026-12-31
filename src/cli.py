@@ -26,7 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--model",
         default=None,
-        help="Optional model name override for the selected engine",
+        help="Optional model name override for the selected engine, or the address of a ZONOS server",
     )
     p.add_argument("--ref-audio", type=Path, help="OmniVoice or ZONOS reader sample (WAV, FLAC or MP3)")
     p.add_argument("--ref-text", default="", help="Exact sample transcript. Omit to use local Whisper.")
@@ -36,7 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--style",
         default=None,
-        help="OmniVoice attributes e.g. female, low pitch or Parler description",
+        help="OmniVoice attributes e.g. female, low pitch; Parler description; "
+             "or ZONOS server controls e.g. raspy=3, deep=2",
     )
     p.add_argument(
         "--voice",
@@ -118,7 +119,7 @@ def main() -> None:
     if args.ref_text and not args.ref_audio:
         parser.error("--ref-text requires --ref-audio.")
     if args.ref_audio:
-        if args.engine not in CLONING or args.style or args.voice:
+        if args.engine not in CLONING or args.voice or (args.style and args.engine != "zonos"):
             parser.error("--ref-audio requires OmniVoice or ZONOS without --style or --voice.")
         try:
             reference = VoiceReference.from_path(args.ref_audio, args.ref_text)

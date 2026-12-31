@@ -64,14 +64,19 @@ Its Apache 2.0 license allows commercial use; the voice you clone still needs it
 <li><b>Transcript</b>: optional. It only helps the app work out the voice's natural pace for <b>Speed</b>.</li>
 <li><b>Speed</b>: a request, not an exact factor. At 1× the voice sets its own pace.</li>
 <li>Each reading differs slightly, as the model samples its delivery.</li>
+<li><b>Voice controls</b>: only with Zyphra's own ZONOS server; the README explains how to start one. Enter its address in <b>Model override</b>
+(such as <i>http://127.0.0.1:1919</i>), then controls such as <i>raspy=3, deep=2, calm=3</i>.<br>
+0 to 4: <i>deep, bright, husky, raspy, soft, authority, angry, happy</i>. 0 to 6: <i>calm, sad, emphasis</i>. 0 to 3: <i>confused</i>. 0 to 12: <i>scared</i>.<br>
+−2 to 2: <i>gender, age, pitch, range, pace</i>. −4 to 4: <i>chatty, valence, arousal</i>. −8 to 8: <i>lively, hesitant</i>. −2 to 4: <i>room</i>. −1.5 to 2: <i>projection</i>.<br>
+<i>gender, age, pitch, range, deep, bright, husky, raspy, soft, authority</i> and <i>room</i> change the voice itself, so a cloned voice will sound less like its recording.</li>
 </ul>
 
 <a name="supertonic"></a>
 <h3>Supertonic</h3>
 <p>A very fast engine that runs on the processor, without a graphics card. Version 3 reads 31 languages, including Hungarian,
 with built-in voices <i>M1</i>–<i>M5</i> and <i>F1</i>–<i>F5</i>. It cannot clone a recording.</p>
-<p><b>Numbers in Hungarian</b>: ZONOS and Supertonic can misread digits, especially years. For a clean result, write them out
-in the book text, for example <i>ezerkilencszázötvenhatban</i> instead of <i>1956-ban</i>.</p>
+<p><b>Numbers in Hungarian</b>: for ZONOS and Supertonic the app turns numbers, dates and percentages into words first, so <i>1956-ban</i>
+is read as <i>ezerkilencszázötvenhatban</i>. If an unusual one still sounds wrong, write it out in the book text.</p>
 
 <a name="parler"></a>
 <h3>Parler</h3>

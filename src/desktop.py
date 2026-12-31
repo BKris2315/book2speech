@@ -631,7 +631,7 @@ class Studio(QMainWindow):
         """Settings kept between sessions. Engine and format come first: they decide the other choices."""
         return {"engine": self.engine, "format": self.format, "language": self.language, "voice": self.voice,
                 "mode": self.mode, "saved_voice": self.saved, "design": self.design, "style": self.style,
-                "steps": self.steps, "speed": self.speed, "code": self.code, "model": self.model,
+                "steps": self.steps, "speed": self.speed, "code": self.code, "model": self.model, "controls": self.controls,
                 "quality": self.quality, "files": self.files, "gap": self.gap, "master": self.master,
                 "subtitles": self.subtitles, "subtitle_format": self.subtitle_format,
                 "chunk": self.chunk, "flexible": self.flexible, "narrator": self.narrator_name, "output": self.output}
@@ -893,6 +893,9 @@ class Studio(QMainWindow):
                                "whisper and English accents. For a warm storytelling tone, clone a recording instead.")
         self.style = tip(QLineEdit("A warm audiobook narrator with natural pauses."),
                          "Describe the voice in a sentence, for example: A calm female narrator with a slow, warm voice.")
+        self.controls = tip(QLineEdit(), "Optional, and only with a ZONOS server: enter its address in Model override.\n"
+                                         "For example raspy=3, deep=2, age=1, calm=3. The guide lists them all.")
+        self.controls.setPlaceholderText("raspy=3, deep=2 (needs a server)")
         self.steps = combo(["32 · Standard", "16 · Fast", "64 · Best"],
                            "Refinement passes per sentence. 16 is about twice as fast as 32; 64 takes about twice as long\n"
                            "and may sound slightly cleaner.")
@@ -903,14 +906,15 @@ class Studio(QMainWindow):
         self.speed.setSuffix(" ×")
         self.code = tip(QLineEdit("a"), "How Kokoro reads the text: a American English, b British English, e Spanish,\n"
                                         "f French, h Hindi, i Italian, p Brazilian Portuguese, j Japanese, z Mandarin.")
-        self.model = tip(QLineEdit(), "Another model of this engine, such as a Hugging Face id. Leave empty for the default.")
+        self.model = tip(QLineEdit(), "Another model of this engine, such as a Hugging Face id. Leave empty for the default.\n"
+                                      "For ZONOS it can be the address of a ZONOS server, such as http://127.0.0.1:1919.")
         self.model.setPlaceholderText("Engine default")
         for title, field in [("Engine", self.engine), ("Language", self.language),
                              ("Voice source", self.mode), ("Saved voice", self.saved_panel),
                              ("Recording", self.pick_sample),
                              ("Transcript", self.transcript_panel),
                              ("Voice design", self.design), ("Speaker", self.voice),
-                             ("Delivery", self.style), ("Language code", self.code),
+                             ("Delivery", self.style), ("Voice controls", self.controls), ("Language code", self.code),
                              ("Speed", self.speed), ("Diffusion steps", self.steps),
                              ("Model override", self.model)]:
             self.form.addRow(title, field)
@@ -1013,6 +1017,7 @@ class Studio(QMainWindow):
             (self.language, engine in MULTILINGUAL),
             (self.mode, engine in CLONING), (self.steps, engine == "omnivoice"),
             (self.code, engine == "kokoro"), (self.style, engine == "parler"),
+            (self.controls, engine == "zonos"),
             (self.speed, engine in {"omnivoice", "kokoro", "zonos", "supertonic"}),
             (self.model, engine != "kokoro"),
         ]:
@@ -1051,17 +1056,20 @@ class Studio(QMainWindow):
     def options(self):
         engine = ENGINES[self.engine.currentText()]
         language = LANGUAGES[self.language.currentText()] if engine in MULTILINGUAL else "en"
-        style = {"omnivoice": self.design.currentText(), "parler": self.style.text()}.get(engine, "")
+        style = {"omnivoice": self.design.currentText(), "parler": self.style.text(),
+                 "zonos": self.controls.text()}.get(engine, "")
         options = dict(engine_name=engine, language=language, style_prompt=style.strip(),
                     speed=self.speed.value() if engine in {"omnivoice", "kokoro", "zonos", "supertonic"} else 1,
                     steps=int(self.steps.currentText().split()[0]), voice=self.voice.currentText(),
                     model_name=self.model.text().strip() or None, lang_code=self.code.text().strip())
 
+        if engine == "omnivoice" and self.mode.currentIndex() > 0:
+            options["style_prompt"] = ""
         if engine in CLONING and self.mode.currentIndex() == 1:
-            options.update(style_prompt="", reference_path=self.reference_path, ref_text=self.transcript.toPlainText())
+            options.update(reference_path=self.reference_path, ref_text=self.transcript.toPlainText())
         elif engine in CLONING and self.mode.currentIndex() == 2:
             clip, text = voice_files(self.saved.currentText()) if self.saved.currentText() else (None, "")
-            options.update(style_prompt="", reference_path=clip, ref_text=text)
+            options.update(reference_path=clip, ref_text=text)
         return options
 
     def store_voice(self):
