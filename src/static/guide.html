@@ -54,10 +54,24 @@ Voice cloning with XTTS is not connected in this app yet. Check the model's lice
 <li><b>Model override</b>: another Coqui TTS model name.</li>
 </ul>
 
+<a name="zonos"></a>
+<h3>ZONOS</h3>
+<p>A multilingual model (Zyphra/ZONOS3-Mini) with 44.1 kHz sound, built-in voices and voice cloning. It reads Hungarian.
+Its Apache 2.0 license allows commercial use; the voice you clone still needs its owner's permission.</p>
+<ul>
+<li><b>Voice source</b>: a <i>Built-in voice</i>, <i>Clone from sample</i> or a <i>Saved voice</i>. It cannot design a voice, but it can read with one you designed in OmniVoice and saved.</li>
+<li><b>Speaker</b>: the built-in voices can read any language, but most were recorded in English, so expect an accent in Hungarian. A Hungarian recording usually sounds more native.</li>
+<li><b>Transcript</b>: optional. It only helps the app work out the voice's natural pace for <b>Speed</b>.</li>
+<li><b>Speed</b>: a request, not an exact factor. At 1× the voice sets its own pace.</li>
+<li>Each reading differs slightly, as the model samples its delivery.</li>
+</ul>
+
 <a name="supertonic"></a>
 <h3>Supertonic</h3>
-<p>A very fast on-device engine with built-in voices <i>M1</i>–<i>M5</i> and <i>F1</i>–<i>F5</i>.
-Which languages work depends on the installed Supertonic version.</p>
+<p>A very fast engine that runs on the processor, without a graphics card. Version 3 reads 31 languages, including Hungarian,
+with built-in voices <i>M1</i>–<i>M5</i> and <i>F1</i>–<i>F5</i>. It cannot clone a recording.</p>
+<p><b>Numbers in Hungarian</b>: ZONOS and Supertonic can misread digits, especially years. For a clean result, write them out
+in the book text, for example <i>ezerkilencszázötvenhatban</i> instead of <i>1956-ban</i>.</p>
 
 <a name="parler"></a>
 <h3>Parler</h3>
@@ -76,7 +90,7 @@ They work only with models that support that pipeline.</p>
 <h3>Design a voice (OmniVoice)</h3>
 <p>Each preview of a design draws a new random voice that matches the attributes.
 Preview a few times, and when one sounds right press <b>Save voice</b>. Without saving, the voice changes whenever a setting changes or the app restarts.</p>
-<h3>Clone from sample (OmniVoice)</h3>
+<h3>Clone from sample (OmniVoice and ZONOS)</h3>
 <p>The clone copies the recording's delivery: pace, warmth, microphone distance. For a cozy storytelling voice, use a recording that already sounds that way.</p>
 <ul>
 <li>5–15 seconds of one speaker, in the book's language, ending on a complete sentence.</li>
@@ -86,13 +100,13 @@ Preview a few times, and when one sounds right press <b>Save voice</b>. Without 
 </ul>
 <h3>Saved voices</h3>
 <p>A saved voice is a short clip and its transcript, stored in your voice library (<i>Settings → Open voice library</i>).
-It sounds the same in every preview, every chapter and every session. Use it for any book you narrate with OmniVoice.</p>
+It sounds the same in every preview, every chapter and every session. Use it for any book you narrate with OmniVoice or ZONOS.</p>
 
 <a name="narrator"></a>
 <h2>Narrator settings</h2>
 <ul>
 <li><b>Preview voice</b>: narrates the preview text (up to 500 characters) with the current settings. The first preview loads the model, which can take a while.</li>
-<li><b>Save voice</b>: stores the voice of the last OmniVoice preview in the library.</li>
+<li><b>Save voice</b>: stores the voice of the last OmniVoice preview, or of a ZONOS clone with a transcript, in the library.</li>
 </ul>
 
 <a name="book"></a>
@@ -164,6 +178,7 @@ download, and <b>Continue</b> picks it up where it stopped. <b>Delete</b> frees 
 <ul>
 <li><b>OmniVoice</b> is needed for every OmniVoice voice. The <b>Whisper transcriber</b> is optional: only cloning a recording without a typed transcript uses it.</li>
 <li><b>Kokoro and its voices</b> fetches the model and every voice in the Speaker list, so any of them works offline.</li>
+<li><b>ZONOS</b> needs two downloads: the model and its audio codec.</li>
 <li>XTTS and Supertonic fetch their own models on first use.</li>
 </ul>
 <p><b>Work offline</b> (also in the Settings menu) stops every contact with Hugging Face. Engines then load only downloaded

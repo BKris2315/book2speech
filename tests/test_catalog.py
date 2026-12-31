@@ -132,7 +132,7 @@ class OfflineTests(unittest.TestCase):
 class CatalogTests(unittest.TestCase):
     def test_entries(self):
         models = {m.key: m for m in CATALOG}
-        self.assertEqual(set(models), {"omnivoice", "whisper", "kokoro", "parler"})
+        self.assertEqual(set(models), {"omnivoice", "whisper", "kokoro", "zonos", "zonos_codec", "parler"})
         self.assertIsNone(models["omnivoice"].files)
         self.assertTrue(models["whisper"].optional)
         self.assertEqual({f for f in models["kokoro"].files if f.startswith("voices/")},

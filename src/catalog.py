@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 
 from .tts_engines import KOKORO_VOICES
+from .zonos import CODEC, CODEC_FILES, FILES, MODEL as ZONOS
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,10 @@ CATALOG = (
     Model("kokoro", "Kokoro and its voices", "Kokoro", "hexgrad/Kokoro-82M", "kokoro", "kokoro",
           files=("config.json", "kokoro-v1_0.pth", *(f"voices/{v['id']}.pt" for v in KOKORO_VOICES)),
           note="The model and every voice in the Speaker list."),
+    Model("zonos", "ZONOS3-Mini and its voices", "ZONOS", ZONOS, "zyphra_textnorm", "zonos", files=FILES,
+          note="Needs the codec below as well."),
+    Model("zonos_codec", "ZONOS audio codec", "ZONOS", CODEC, "zyphra_textnorm", "zonos", files=CODEC_FILES,
+          note="Turns ZONOS output into sound and reads recordings to clone."),
     Model("parler", "Parler mini", "Parler", "parler-tts/parler-tts-mini-v1", "parler_tts", "parler",
           note="The default Parler model."),
 )

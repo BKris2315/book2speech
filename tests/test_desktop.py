@@ -373,6 +373,29 @@ class DesktopTests(StudioCase):
         self.assertTrue(window.pick_sample.isHidden())
         self.assertNotIn("reference_path", window.options())
 
+    def test_zonos_voice_sources(self):
+        window = self.studio
+        window.engine.setCurrentText("ZONOS")
+        window.mode.setCurrentIndex(0)
+        self.assertEqual(window.mode.itemText(0), "Built-in voice")
+        self.assertFalse(window.voice.isHidden())
+        for field in (window.design, window.steps, window.saved_panel):
+            self.assertTrue(field.isHidden())
+        options = window.options()
+        self.assertEqual((options["engine_name"], options["voice"], options["style_prompt"]), ("zonos", "Rupert", ""))
+        self.assertNotIn("reference_path", options)
+        window.mode.setCurrentIndex(1)
+        self.assertTrue(window.voice.isHidden())
+        self.assertFalse(window.pick_sample.isHidden())
+        self.assertIn("reference_path", window.options())
+        window.engine.setCurrentText("OmniVoice")
+        self.assertEqual(window.mode.itemText(0), "Design a voice")
+        self.assertTrue(window.voice.isHidden())
+        window.engine.setCurrentText("Supertonic")
+        self.assertFalse(window.voice.isHidden())
+        self.assertTrue(window.mode.isHidden())
+        self.assertNotIn("reference_path", window.options())
+
     def test_book_preview_render(self):
         window = self.studio
         engine = Mock()

@@ -22,7 +22,7 @@ from .narrator import Narrator
 from .omni import SAMPLES
 from .pipeline import convert_book_stream
 from .reference import VoiceReference
-from .tts_engines import list_engine_models, list_engine_voices, studio_engine
+from .tts_engines import CLONING, list_engine_models, list_engine_voices, studio_engine
 
 STATIC = Path(__file__).with_name("static")
 OUTPUT = Path(os.environ.get("BOOK2SPEECH_OUTPUT", "output")).expanduser()
@@ -113,8 +113,8 @@ def uploaded_reference(settings, sample, ref_text):
         if ref_text:
             raise ValueError("A transcript requires a recording.")
         return None
-    if settings.engine_name != "omnivoice" or settings.style_prompt.strip():
-        raise ValueError("Select OmniVoice and disable voice design when using a sample.")
+    if settings.engine_name not in CLONING or settings.style_prompt.strip():
+        raise ValueError("Select OmniVoice or ZONOS and disable voice design when using a sample.")
     return VoiceReference.read(sample.file, ref_text)
 
 

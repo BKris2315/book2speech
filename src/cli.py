@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .pipeline import convert_book
 from .reference import VoiceReference
-from .tts_engines import list_engine_models, list_engine_voices
+from .tts_engines import CLONING, list_engine_models, list_engine_voices
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional model name override for the selected engine",
     )
-    p.add_argument("--ref-audio", type=Path, help="OmniVoice reader sample (WAV, FLAC or MP3)")
+    p.add_argument("--ref-audio", type=Path, help="OmniVoice or ZONOS reader sample (WAV, FLAC or MP3)")
     p.add_argument("--ref-text", default="", help="Exact sample transcript. Omit to use local Whisper.")
     p.add_argument("--flexible-chunks", action="store_true",
                    help="Allow up to 20%% beyond --max-chars to reach a nearer sentence end.")
@@ -118,15 +118,15 @@ def main() -> None:
     if args.ref_text and not args.ref_audio:
         parser.error("--ref-text requires --ref-audio.")
     if args.ref_audio:
-        if args.engine != "omnivoice" or args.style or args.voice:
-            parser.error("--ref-audio requires OmniVoice without --style or --voice.")
+        if args.engine not in CLONING or args.style or args.voice:
+            parser.error("--ref-audio requires OmniVoice or ZONOS without --style or --voice.")
         try:
             reference = VoiceReference.from_path(args.ref_audio, args.ref_text)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
     available = [v["id"] for v in list_engine_voices(args.engine)]
     resolved_voice = args.voice.strip()
-    if available and resolved_voice not in available:
+    if available and resolved_voice not in available and not reference:
         if resolved_voice:
             print(f"Unknown preset '{resolved_voice}'. Using '{available[0]}'.", file=sys.stderr)
         resolved_voice = available[0]

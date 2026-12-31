@@ -18,6 +18,7 @@ from .chaptering import split_for_tts
 from .export import FORMATS, LAYOUTS, encode, merge, needs_ffmpeg, wav_info
 from .subtitles import MODES, SUBTITLE_FORMATS, captions, render as render_subtitles, silences
 from .formats import load_book
+from .narrator import LOADERS
 from .reference import VoiceReference
 from .selection import parse_index_spec
 from .tts_engines import create_engine
@@ -91,9 +92,8 @@ def convert_book_stream(
         raise RuntimeError(f"Install ffmpeg for {FORMATS[fmt].label} export or loudness mastering, or select WAV.")
     if max_chunk_chars < 1:
         raise ValueError("Chunk size must be positive.")
-    if engine_name == "omnivoice":
-        from .omni import MODEL
-        model_name = model_name or MODEL
+    if engine_name in LOADERS:
+        model_name = model_name or LOADERS[engine_name].MODEL
 
     # Everything that shapes the narration itself. Rendered chapters are reused only under the same voice.
     voice_key = dict(engine=engine_name, model=model_name, voice=voice, speed=speed, lang_code=lang_code,

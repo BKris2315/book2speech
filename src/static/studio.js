@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let job, config, controller, inspectId = 0, previewURL, appliedPages = null;
+const multilingual = ['xtts','omnivoice','zonos','supertonic'];
 const checked = () => [...document.querySelectorAll('#chapters input:checked')];
 
 function status(message, error=false) {
@@ -18,11 +19,14 @@ async function request(path, body) {
 }
 
 function cloning() {
-  return $('engine').value === 'omnivoice' && $('mode').value === 'clone';
+  return ['omnivoice','zonos'].includes($('engine').value) && $('mode').value === 'clone';
 }
 
 function showMode() {
-  $('design').hidden = cloning();
+  const zonos = $('engine').value === 'zonos';
+  $('mode').options[0].text = zonos ? 'Built-in voice' : 'Design a voice';
+  $('design').hidden = cloning() || zonos;
+  if (zonos) $('speaker').hidden = cloning();
   $('reference').hidden = !cloning();
 }
 
@@ -35,15 +39,15 @@ function attachReference(form) {
 }
 
 function refreshEngine() {
-  showMode();
   const engine = $('engine').value;
   document.querySelectorAll('[data-for]').forEach(el => {
     el.hidden = !el.dataset.for.split(' ').includes(engine);
   });
+  showMode();
   $('voice').replaceChildren(...config.voices[engine].map(v => new Option(v.id,v.id)));
   $('model').value = '';
   $('advanced').open = engine === 'moss';
-  $('sample').value = config.samples[['xtts','omnivoice','supertonic'].includes(engine) ? $('language').value : 'en'];
+  $('sample').value = config.samples[multilingual.includes(engine) ? $('language').value : 'en'];
   $('clip').hidden = true;
 }
 
@@ -51,9 +55,9 @@ function settings() {
   const engine = $('engine').value;
   const style = ['gender','pitch','delivery'].map(id => $(id).value).filter(Boolean).join(', ');
   return {
-    engine_name:engine, language:['xtts','omnivoice','supertonic'].includes(engine) ? $('language').value : 'en',
+    engine_name:engine, language:multilingual.includes(engine) ? $('language').value : 'en',
     style_prompt:cloning() ? '' : engine==='omnivoice' ? style : engine==='parler' ? $('style').value : '',
-    voice:$('voice').value, speed:+$('speed').value, steps:+$('steps').value,
+    voice:cloning() ? '' : $('voice').value, speed:+$('speed').value, steps:+$('steps').value,
     model_name:$('model').value.trim() || null, lang_code:$('code').value,
     flexible_chunks:$('flexible').checked, max_chunk_chars:+$('size').value, output_format:$('format').value,
     pdf_pages:appliedPages || '', chapter_spec:checked().map(el => el.value).join(',')

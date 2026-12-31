@@ -1,4 +1,4 @@
-"""Saved narrator voices: a short clip and its transcript, reused as an OmniVoice reference.
+"""Saved narrator voices: a short clip and its transcript, reused as an OmniVoice or ZONOS reference.
 A saved voice sounds the same in every session, unlike a freshly designed one."""
 import os
 from pathlib import Path

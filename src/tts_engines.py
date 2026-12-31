@@ -23,6 +23,23 @@ KOKORO_VOICES: list[dict[str, str]] = [
     {"id": "bm_lewis", "gender": "male", "age": "adult", "notes": "british-style male"},
 ]
 
+# Voices from the ZONOS3-Mini repository, narrators first. Each can read any language.
+ZONOS_VOICES: list[dict[str, str]] = [
+    {"id": "Rupert", "gender": "male", "age": "adult", "notes": "British"},
+    {"id": "Imogen", "gender": "female", "age": "adult", "notes": "British"},
+    {"id": "Wyatt", "gender": "male", "age": "adult", "notes": "American"},
+    {"id": "Savannah", "gender": "female", "age": "adult", "notes": "American"},
+    {"id": "Cillian", "gender": "male", "age": "adult", "notes": "Irish"},
+    {"id": "Thaddeus", "gender": "male", "age": "adult", "notes": "announcer"},
+    {"id": "Willow", "gender": "female", "age": "adult", "notes": "soft, whispery"},
+    {"id": "Jett", "gender": "male", "age": "adult", "notes": "energetic"},
+    {"id": "Morgana", "gender": "female", "age": "adult", "notes": "witch character"},
+    {"id": "Wolfgang", "gender": "male", "age": "adult", "notes": "German"},
+    {"id": "Liesel", "gender": "female", "age": "adult", "notes": "German"},
+    {"id": "Rodrigo", "gender": "male", "age": "adult", "notes": "Spanish"},
+    {"id": "Ximena", "gender": "female", "age": "adult", "notes": "Spanish"},
+]
+
 XTTS_LANGUAGE_MAP = {
     "en": "en",
     "english": "en",
@@ -67,6 +84,9 @@ def _extract_unsupported_chars(error_message: str) -> set[str]:
     if not isinstance(parsed, list):
         return set()
     return {ch for ch in parsed if isinstance(ch, str) and ch}
+
+
+CLONING = {"omnivoice", "zonos"}  # Engines that can copy a recorded or saved voice.
 
 
 def engine_import_error(engine: str, exc: Exception) -> RuntimeError:
@@ -131,12 +151,14 @@ def _cached_hub_file(repo_id: str, filename: str) -> str | None:
     return path if isinstance(path, str) else None
 
 
-def cached_snapshot(repo_id: str) -> str | None:
-    """Folder of a model repo already in the Hugging Face cache, found without network access."""
+def cached_snapshot(repo_id: str, files: tuple[str, ...] | None = None) -> str | None:
+    """Folder of a model repo already in the Hugging Face cache, found without network access.
+    Name the files when the app uses only part of the repo: otherwise a partial copy does not count."""
     from huggingface_hub import snapshot_download
 
     try:
-        return snapshot_download(repo_id, local_files_only=True)
+        only = {"allow_patterns": list(files)} if files else {}
+        return snapshot_download(repo_id, local_files_only=True, **only)
     except Exception:  # Not cached yet, or not a Hub id at all.
         return None
 
@@ -418,7 +440,8 @@ def _configure_xtts_runtime_logging() -> None:
 def studio_engine() -> str:
     """Choose an installed backend without importing its model stack."""
     for module, name in (("omnivoice", "omnivoice"), ("kokoro", "kokoro"),
-                         ("TTS", "xtts"), ("supertonic", "supertonic"), ("parler_tts", "parler")):
+                         ("TTS", "xtts"), ("supertonic", "supertonic"), ("zyphra_textnorm", "zonos"),
+                         ("parler_tts", "parler")):
         if find_spec(module) is not None:
             return name
     return "omnivoice"
@@ -431,6 +454,12 @@ def list_engine_models() -> list[dict[str, Any]]:
             "default_model": "k2-fsa/OmniVoice",
             "languages": ["hu", "en", "es", "de", "other OmniVoice language codes"],
             "voice_type": "voice design or reference recording",
+        },
+        {
+            "engine": "zonos",
+            "default_model": "Zyphra/ZONOS3-Mini",
+            "languages": ["hu", "en", "es", "de", "other ZONOS language codes"],
+            "voice_type": "preset voice IDs or reference recording",
         },
         {
             "engine": "parler",
@@ -458,9 +487,9 @@ def list_engine_models() -> list[dict[str, Any]]:
         },
         {
             "engine": "supertonic",
-            "default_model": "Supertonic SDK default",
-            "languages": ["hu", "en", "other depending on model"],
-            "voice_type": "model-specific speakers",
+            "default_model": "Supertone/supertonic-3 (via supertonic package)",
+            "languages": ["hu", "en", "es", "de", "other Supertonic language codes"],
+            "voice_type": "preset voice IDs",
         },
         {
             "engine": "f5",
@@ -475,6 +504,8 @@ def list_engine_voices(name: str) -> list[dict[str, str]]:
     normalized = name.strip().lower()
     if normalized == "kokoro":
         return KOKORO_VOICES
+    if normalized == "zonos":
+        return ZONOS_VOICES
     if normalized == "xtts":
         return [
             {"id": "Ana Florence", "gender": "female", "age": "adult", "notes": "default preset"},
@@ -517,11 +548,14 @@ def _build_engine(
     reference=None,
 ) -> BaseTTSEngine:
     normalized = name.strip().lower()
-    if reference and normalized != "omnivoice":
-        raise ValueError("Reference recordings require OmniVoice.")
+    if reference and normalized not in CLONING:
+        raise ValueError("Reference recordings require OmniVoice or ZONOS.")
     if normalized == "omnivoice":
         from .omni import OmniVoiceEngine
         return OmniVoiceEngine(model_name, style_prompt, language, speed, steps, device, reference)
+    if normalized == "zonos":
+        from .zonos import ZonosEngine
+        return ZonosEngine(model_name, voice, language, speed, device, reference)
     if normalized == "parler":
         return ParlerEngine(model_name=model_name or "parler-tts/parler-tts-mini-v1", style_prompt=style_prompt, device=device)
     if normalized == "kokoro":

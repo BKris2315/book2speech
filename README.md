@@ -53,7 +53,7 @@ In the CLI, `--max-chars` is a hard limit by default. Add `--flexible-chunks` fo
 
 ## Use a voice recording
 
-Select **OmniVoice → Voice source → Clone from sample** in either studio. [Desktop controls](docs/voice-cloning.png)
+Select **OmniVoice** or **ZONOS**, then **Voice source → Clone from sample** in either studio. [Desktop controls](docs/voice-cloning.png)
 
 1. Choose a WAV, FLAC or MP3 clip of one speaker whose voice you have permission to use. Aim for 3–10 seconds of clear speech without music or background voices. The app accepts 1–20 seconds, mono or stereo, up to 16 MiB.
 2. Enter the exact words in **Transcript**. This saves an extra model download. Leaving it blank lets OmniVoice run local Whisper transcription on the CPU to conserve GPU memory.
@@ -92,8 +92,13 @@ Install the extra you need, for example `python -m pip install -e ".[kokoro]"`. 
 | kokoro | kokoro | Speaker ID and language code, e.g. `--voice af_heart --lang-code a` |
 | xtts | xtts | Speaker and language, e.g. `--voice "Ana Florence" --language hu` |
 | parler | parler | Free-form description via `--style` |
-| supertonic | supertonic | Speaker, speed and SDK-supported language |
+| zonos | zonos | Speaker or cloning, language and speed, e.g. `--voice Rupert --language hu` or `--ref-audio narrator.wav` |
+| supertonic | supertonic | Speaker, speed and language (31 with Supertonic 3), e.g. `--voice M1 --language hu` |
 | hf | moss, f5 | Experimental Transformers pipeline adapters. Supply a compatible model with `--model`. Native MOSS and F5 checkpoints may require separate runtimes. |
+
+[ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) reads Hungarian at 44.1 kHz and peaked at 2.8 GB of GPU memory in our test. Its weights are Apache 2.0. It works with saved voices and needs no transcript. It is not in a Transformers release yet, so the `zonos` extra installs a pinned commit that also works with OmniVoice. The first use downloads about 7.5 GB, most of it the audio codec, and cloning a new recording takes about 15 seconds on the CPU. [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) runs on the CPU and has built-in voices only.
+
+Both can misread digits in Hungarian, especially years. Write numbers out in the book text for a clean result.
 
 ```bash
 book2speech --list-models

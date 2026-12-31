@@ -24,14 +24,15 @@ from .export import FORMATS
 from .textedit import FIXES, replace_all, save_edited, tidy
 from .formats import get_available_formats, load_book
 from .omni import SAMPLES
-from .tts_engines import list_engine_voices, studio_engine
+from .tts_engines import CLONING, list_engine_voices, studio_engine
 from .voices import delete_voice, library, list_voices, save_voice, voice_files
 from .worker import Worker, download, preview, render
 from . import catalog
 
 STATIC = Path(__file__).with_name("static")
 ENGINES = {"OmniVoice": "omnivoice", "Kokoro": "kokoro", "XTTS v2": "xtts",
-           "Supertonic": "supertonic", "Parler": "parler", "MOSS · HF": "moss", "F5 · HF": "f5"}
+           "ZONOS": "zonos", "Supertonic": "supertonic", "Parler": "parler", "MOSS · HF": "moss", "F5 · HF": "f5"}
+MULTILINGUAL = {"omnivoice", "xtts", "zonos", "supertonic"}  # Engines that read the Language choice.
 LANGUAGES = {"Hungarian": "hu", "English": "en", "German": "de", "Spanish": "es"}
 GUIDE_ANCHORS = {"moss": "hf", "f5": "hf"}  # Guide sections; other engines use their own name.
 FORMAT_NAMES = {"wav": "WAV · lossless, largest", "flac": "FLAC · lossless, half size",
@@ -852,7 +853,7 @@ class Studio(QMainWindow):
         self.form.setVerticalSpacing(8)
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         layout.addLayout(self.form)
-        self.engine = combo(ENGINES, "The speech model. OmniVoice suits Hungarian; Kokoro has the most natural English voices.\n"
+        self.engine = combo(ENGINES, "The speech model. OmniVoice and ZONOS suit Hungarian; Kokoro has the most natural English voices.\n"
                                      "Press F1 for what each engine does best.")
         self.engine.setCurrentIndex(list(ENGINES.values()).index(studio_engine()))
         self.language = combo(LANGUAGES, "The language of the book.")
@@ -925,7 +926,7 @@ class Studio(QMainWindow):
         self.sample.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         layout.addWidget(self.sample, 1)
         self.save_voice_button = button(" Save voice", self.store_voice)
-        self.save_voice_button.setToolTip("Keep the voice of the last OmniVoice preview, so the whole book\n"
+        self.save_voice_button.setToolTip("Keep the voice of the last preview (OmniVoice, or a ZONOS clone with a transcript), so the whole book\n"
                                           "and later books sound exactly like it.")
         self.save_voice_button.setEnabled(False)
         self.voice_clip = self.voice_text = None
@@ -1008,25 +1009,29 @@ class Studio(QMainWindow):
         self.voice.clear()
         self.voice.addItems([v["id"] for v in list_engine_voices(engine)])
         for field, visible in [
-            (self.voice, self.voice.count() > 0),
-            (self.language, engine in {"omnivoice", "xtts", "supertonic"}),
-            (self.mode, engine == "omnivoice"), (self.steps, engine == "omnivoice"),
+            (self.voice, self.voice.count() > 0 and engine not in CLONING),  # Else mode_changed decides.
+            (self.language, engine in MULTILINGUAL),
+            (self.mode, engine in CLONING), (self.steps, engine == "omnivoice"),
             (self.code, engine == "kokoro"), (self.style, engine == "parler"),
-            (self.speed, engine in {"omnivoice", "kokoro", "supertonic"}),
+            (self.speed, engine in {"omnivoice", "kokoro", "zonos", "supertonic"}),
             (self.model, engine != "kokoro"),
         ]:
             self.form.setRowVisible(field, visible)
+        self.mode.setItemText(0, "Built-in voice" if engine == "zonos" else "Design a voice")
         self.mode_changed()
         self.reset_sample()
 
     def mode_changed(self):
-        omni = ENGINES[self.engine.currentText()] == "omnivoice"
+        engine = ENGINES[self.engine.currentText()]
+        cloning = engine in CLONING
         source = self.mode.currentIndex()
         for field in (self.design, self.hint):
-            self.form.setRowVisible(field, omni and source == 0)
+            self.form.setRowVisible(field, engine == "omnivoice" and source == 0)
+        if engine == "zonos":
+            self.form.setRowVisible(self.voice, source == 0)
         for field in (self.pick_sample, self.transcript_panel):
-            self.form.setRowVisible(field, omni and source == 1)
-        self.form.setRowVisible(self.saved_panel, omni and source == 2)
+            self.form.setRowVisible(field, cloning and source == 1)
+        self.form.setRowVisible(self.saved_panel, cloning and source == 2)
         self.voice_changed()
 
     def voice_changed(self):
@@ -1045,16 +1050,16 @@ class Studio(QMainWindow):
 
     def options(self):
         engine = ENGINES[self.engine.currentText()]
-        language = LANGUAGES[self.language.currentText()] if engine in {"omnivoice", "xtts", "supertonic"} else "en"
+        language = LANGUAGES[self.language.currentText()] if engine in MULTILINGUAL else "en"
         style = {"omnivoice": self.design.currentText(), "parler": self.style.text()}.get(engine, "")
         options = dict(engine_name=engine, language=language, style_prompt=style.strip(),
-                    speed=self.speed.value() if engine in {"omnivoice", "kokoro", "supertonic"} else 1,
+                    speed=self.speed.value() if engine in {"omnivoice", "kokoro", "zonos", "supertonic"} else 1,
                     steps=int(self.steps.currentText().split()[0]), voice=self.voice.currentText(),
                     model_name=self.model.text().strip() or None, lang_code=self.code.text().strip())
 
-        if engine == "omnivoice" and self.mode.currentIndex() == 1:
+        if engine in CLONING and self.mode.currentIndex() == 1:
             options.update(style_prompt="", reference_path=self.reference_path, ref_text=self.transcript.toPlainText())
-        elif engine == "omnivoice" and self.mode.currentIndex() == 2:
+        elif engine in CLONING and self.mode.currentIndex() == 2:
             clip, text = voice_files(self.saved.currentText()) if self.saved.currentText() else (None, "")
             options.update(style_prompt="", reference_path=clip, ref_text=text)
         return options

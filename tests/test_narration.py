@@ -112,6 +112,8 @@ class ReferenceTests(unittest.TestCase):
             create_engine("kokoro", "", reference=ref)
         with self.assertRaisesRegex(ValueError, "either voice design"):
             create_engine("omnivoice", "female", reference=ref)
+        with self.assertRaisesRegex(ValueError, "or ZONOS"):
+            create_engine("supertonic", "", reference=ref)
 
     def test_cli(self):
         with TemporaryDirectory() as tmp:

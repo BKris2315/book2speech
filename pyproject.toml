@@ -36,7 +36,15 @@ omnivoice = [
 kokoro = ["kokoro>=0.9.4,<1"]
 parler = ["parler-tts>=0.2.0", "torch", "transformers==4.46.1"]
 xtts = ["coqui-tts>=0.27.5", "torch", "torchaudio"]
-supertonic = ["supertonic"]
+supertonic = ["supertonic>=1.3,<2"]
+# ZONOS3-Mini is not in a Transformers release yet; this commit also satisfies the omnivoice extra.
+zonos = [
+  "soundfile>=0.12.1",
+  "torch==2.8.0",
+  "torchaudio==2.8.0",
+  "transformers @ git+https://github.com/huggingface/transformers@bca8e2bce57fcb10b418a54c37b8585d35449c16",
+  "zyphra-textnorm>=0.4.3,<0.5",
+]
 hf = ["transformers", "torch"]
 mobi = ["mobi"]
 test = ["httpx>=0.27", "soundfile>=0.12.1", "book2speech[web,desktop]"]
