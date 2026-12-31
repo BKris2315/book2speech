@@ -14,6 +14,7 @@ Common options:
                 --set batch_size=2 --set loss_params.joint_epoch=2
 Stage 1/2 options:
   --gpus N      processes for accelerate (default 1)
+  --low-memory  fit batch_size 4 on a 12 GB card
 """
 from __future__ import annotations
 
@@ -180,7 +181,7 @@ def prefetch(config: Path) -> None:
             snapshot_download(repo, **kwargs)
 
 
-def run_stage(script: str, config: Path, gpus: int) -> None:
+def run_stage(script: str, config: Path, gpus: int, low_memory: bool = False) -> None:
     prefetch(config)
     cmd = [sys.executable, "-m", "accelerate.commands.launch", "--num_processes", str(gpus),
            "--num_machines", "1", "--mixed_precision", "no", "--dynamo_backend", "no",
@@ -189,6 +190,9 @@ def run_stage(script: str, config: Path, gpus: int) -> None:
     env = {**os.environ,
            "PYTHONUNBUFFERED": "1",  # stream losses into logs / tee as they happen
            "HF_HUB_OFFLINE": "1"}    # everything was fetched by prefetch()
+    if low_memory:
+        env["HU_LOW_MEMORY"] = "1"
+        env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     subprocess.run(cmd, cwd=STYLETTS2, check=True, env=env)
 
 
@@ -206,6 +210,8 @@ def main() -> None:
     ap.add_argument("--data", type=Path)
     ap.add_argument("--set", dest="sets", action="append", default=[])
     ap.add_argument("--gpus", type=int, default=1)
+    ap.add_argument("--low-memory", action="store_true",
+                    help="fit batch_size 4 on a 12 GB card (decoder checkpointing, bf16 discriminators)")
     ap.add_argument("--force", action="store_true", help="weights: rebuild kokoro_base.pth")
     args = ap.parse_args()
 
@@ -226,8 +232,8 @@ def main() -> None:
         # check in a child process: it chdirs and imports StyleTTS2 modules
         subprocess.run([sys.executable, __file__, "check", "--work", str(work), "--data", str(data),
                         *sum((["--set", s] for s in args.sets), [])], check=True)
-        run_stage("train_first.py", config, args.gpus)
-        run_stage("train_second.py", config, args.gpus)
+        run_stage("train_first.py", config, args.gpus, args.low_memory)
+        run_stage("train_second.py", config, args.gpus, args.low_memory)
         logs = smoke / "logs"
         subprocess.run([sys.executable, str(HERE / "export.py"),
                         "--checkpoint", str(latest(logs, "epoch_2nd_*.pth")),
@@ -242,9 +248,9 @@ def main() -> None:
     if args.command == "check":
         cmd_check(config)
     elif args.command == "stage1":
-        run_stage("train_first.py", config, args.gpus)
+        run_stage("train_first.py", config, args.gpus, args.low_memory)
     elif args.command == "stage2":
-        run_stage("train_second.py", config, args.gpus)
+        run_stage("train_second.py", config, args.gpus, args.low_memory)
 
 
 if __name__ == "__main__":

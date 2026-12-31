@@ -8,7 +8,7 @@
 Writes into --out:
   kokoro_hu.pth         weights in the same layout as hexgrad's kokoro-v1_0.pth
   <name>.pt             voicepack [510, 1, 256]
-  samples/*.wav         Hungarian test sentences rendered with stock kokoro.KModel
+  samples/<name>/*.wav  Hungarian test sentences rendered with stock kokoro.KModel
 
 The training code uses torch's new weight_norm parametrizations; stock kokoro
 (0.9.x) uses the old API and loads with strict=False, so unconverted keys are
@@ -127,7 +127,7 @@ def main() -> None:
     sentences = hu_g2p.TEST_SENTENCES
     if args.sentences:
         sentences = [l.strip() for l in args.sentences.read_text(encoding="utf-8").splitlines() if l.strip()]
-    synthesize(model, voice, sentences, args.out / "samples", args.speed)
+    synthesize(model, voice, sentences, args.out / "samples" / args.name, args.speed)
     print(f"\nDone: {args.out}")
 
 

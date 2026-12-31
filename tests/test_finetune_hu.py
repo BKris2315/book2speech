@@ -216,11 +216,44 @@ class BuildOodTests(unittest.TestCase):
         self.assertFalse([p for p in phonemized if p.lstrip().startswith("#")])
 
 
+class CheckpointTests(unittest.TestCase):
+    def test_backward_replays_python_random(self):
+        import random
+
+        import torch
+
+        from low_memory import checkpointed
+
+        def forward(self, x):
+            k = random.choice([2.0, 3.0, 5.0, 7.0, 11.0])
+            return (x * self.weight * k).pow(2).sum()
+
+        class Plain(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.weight = torch.nn.Parameter(torch.tensor(1.5))
+
+        Plain.forward = forward
+        Checked = type("Checked", (Plain,), {"forward": checkpointed(forward)})
+        for seed in range(8):
+            grads, after = [], []
+            for cls in (Plain, Checked):
+                random.seed(seed)
+                m = cls()
+                m(torch.arange(4.0)).backward()
+                grads.append(m.weight.grad.item())
+                after.append(random.random())
+            self.assertEqual(grads[0], grads[1])
+            self.assertEqual(after[0], after[1])
+
+
 class G2pTests(unittest.TestCase):
     def test_normalize(self):
         for text, expected in [
             ("egy kettő", "egy kettő"),
             ("a–b—c", "a-b-c"),
+            ("Ez - felelte. - Csak 1956-ban.", "Ez — felelte. — Csak 1956-ban."),
+            ("– Hát ez?", "— Hát ez?"),
             ("„Igen”, mondta, “nem”", '"Igen", mondta, "nem"'),
             ("  sok   szóköz\t\nés\r\nsor  ", "sok szóköz és sor"),
             ("Hát persze, hogy nincs!", "Hát persze, hogy nincs!"),
@@ -243,8 +276,8 @@ class G2pTests(unittest.TestCase):
 
         with patch.object(hu_g2p, "_g2p", return_value=fake_g2p), \
                 patch.dict(hu_g2p.FIXUPS, {"ʎ": "j", "ɐ": "a"}, clear=True):
-            self.assertEqual(hu_g2p.phonemize("„hé” – ok"), '"hé" - ok j a')
-        self.assertEqual(seen, ['"hé" - ok'])
+            self.assertEqual(hu_g2p.phonemize("„hé” – ok"), '"hé" — ok j a')
+        self.assertEqual(seen, ['"hé" — ok'])
 
     def test_phonemize_without_fixups(self):
         with patch.object(hu_g2p, "_g2p", return_value=lambda text: ("ʎɐ ", None)), \

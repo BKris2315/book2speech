@@ -52,9 +52,13 @@ def _g2p():
 
 
 def normalize(text: str) -> str:
-    text = text.replace(" ", " ").replace("–", "-").replace("—", "-")
+    text = text.replace("\u00a0", " ").replace("\u2013", "-").replace("\u2014", "-")
     text = re.sub(r"[„”“]", '"', text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    # A free-standing dash is a spoken pause (dialogue: "Ez - felelte Gergely.").
+    # misaki deletes hyphens but keeps the em dash, which is in Kokoro's vocab.
+    # Hyphens inside words ("1956-ban") stay as they are.
+    return re.sub(r"(?:(?<=\s)|^)-+(?=\s)", "\u2014", text)
 
 
 def phonemize(text: str) -> str:

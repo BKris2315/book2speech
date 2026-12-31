@@ -86,7 +86,9 @@ def iter_css10(shards: list[int] | None, cache_dir: str | None):
         for batch in pq.ParquetFile(path).iter_batches(batch_size=32):
             for row in batch.to_pylist():
                 wave, sr = sf.read(io.BytesIO(row["audio"]["bytes"]))
-                text = (row.get("text") or row.get("original_text") or "").strip()
+                # "text" is lowercased and has no punctuation; training on it would
+                # teach the model to ignore commas, full stops and question marks.
+                text = (row.get("original_text") or row.get("text") or "").strip()
                 yield Path(row["id"]).stem, text, wave, sr
 
 
@@ -140,6 +142,8 @@ def main() -> None:
     ap.add_argument("--speaker", default="hf_diana", help="voice name; also the wavs/ subfolder")
     ap.add_argument("--speaker-id", type=int, default=0, help="integer id, unique per speaker")
     ap.add_argument("--append", action="store_true", help="add to the lists already in --out")
+    ap.add_argument("--repeat", type=int, default=1,
+                    help="list each training clip N times per epoch (balances a small speaker)")
     ap.add_argument("--max-clips", type=int, help="stop after this many kept clips (for tests)")
     ap.add_argument("--min-dur", type=float, default=1.0)
     ap.add_argument("--max-dur", type=float, default=20.0)
@@ -201,7 +205,7 @@ def main() -> None:
         with open(path, mode, encoding="utf-8") as f:
             f.writelines(f"{r['id']}.wav|{r['phonemes']}|{r['speaker_id']}\n" for r in rows)
 
-    write_list(args.out / "train_list.txt", train)
+    write_list(args.out / "train_list.txt", train * args.repeat)
     write_list(args.out / "val_list.txt", val)
     ood = build_ood(args.ood, args.ood_min_length)
     (args.out / "OOD_texts.txt").write_text("\n".join(ood) + "\n", encoding="utf-8")
@@ -211,7 +215,7 @@ def main() -> None:
 
     stats = {
         "speaker": args.speaker, "speaker_id": args.speaker_id,
-        "clips": len(kept), "train": len(train), "val": len(val), "ood": len(ood),
+        "clips": len(kept), "train": len(train), "repeat": args.repeat, "val": len(val), "ood": len(ood),
         "hours": round(sum(r["duration"] for r in kept) / 3600, 3),
         "dropped": dropped, "unknown_symbols": unknown,
     }
